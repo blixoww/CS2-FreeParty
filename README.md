@@ -19,30 +19,42 @@ l'équipe de ton choix, à n'importe quel chapitre et dans n'importe quel combat
 
 Aucun fichier du jeu n'est modifié : le mod est une DLL qui se place à côté de l'exécutable.
 
-## Installation
+## Installation (2 minutes)
 
-1. Ferme le jeu.
-2. Copie le contenu de `dist\` où tu veux, puis lance :
-   ```
-   install.bat "G:\SteamLibrary\steamapps\common\Trails of Cold Steel II"
-   ```
-   (sans argument, le script essaie le dossier Steam par défaut puis te demande le chemin).
-   Cela copie `xinput9_1_0.dll` et `CS2FreeParty.ini` dans `bin\Win32` du jeu. Le `.ini` n'est
-   jamais écrasé s'il existe déjà (tes presets sont conservés).
-3. Lance le jeu normalement (Steam / Sen2Launcher), charge une partie, appuie sur **F8**.
+1. Télécharge **`CS2FreeParty-Setup.exe`** (c'est le seul fichier).
+2. Double-clique dessus.
+   - Si Windows affiche « Windows a protégé votre ordinateur » : clique sur
+     **Informations complémentaires**, puis **Exécuter quand même**. Le fichier n'est pas signé
+     numériquement, c'est normal pour un mod.
+3. La fenêtre trouve le jeu toute seule. Clique sur **Installer**.
+   - Si le jeu n'est pas trouvé, clique sur **Choisir le dossier du jeu…** et montre le dossier
+     « Trails of Cold Steel II ».
+   - Si Windows demande une autorisation (jeu installé dans « Program Files »), clique sur **Oui**.
+4. Lance le jeu comme d'habitude depuis Steam, charge ta partie et appuie sur **F8**.
 
-Le jeu en **plein écran exclusif** peut se réduire quand la fenêtre du mod s'ouvre : préfère le
-mode fenêtré ou fenêtré sans bordure.
+Tu peux supprimer `CS2FreeParty-Setup.exe` après l'installation, ou le garder pour désinstaller.
 
-## Désinstallation
+Le jeu en **plein écran exclusif** peut se réduire quand la fenêtre du mod s'ouvre : choisis le
+mode fenêtré ou fenêtré sans bordure dans les options du jeu.
 
-```
-uninstall.bat "G:\SteamLibrary\steamapps\common\Trails of Cold Steel II"        (garde tes presets)
-uninstall.bat "G:\SteamLibrary\steamapps\common\Trails of Cold Steel II" /all   (supprime tout)
-```
+### Mettre à jour / désinstaller
 
-Ou supprime simplement `bin\Win32\xinput9_1_0.dll`. Pour couper le mod sans le désinstaller :
-`Enabled=0` dans `CS2FreeParty.ini`.
+Relance `CS2FreeParty-Setup.exe` :
+- **Mettre à jour** remplace le mod en gardant tes formations ;
+- **Désinstaller** enlève le mod (il te demande si tu veux garder tes formations enregistrées).
+
+Le jeu doit être fermé ; l'installateur te le rappelle s'il est ouvert. Pour couper le mod sans
+le désinstaller : `Enabled=0` dans `bin\Win32\CS2FreeParty.ini`.
+
+### Ce que fait l'installateur
+
+- Il cherche le jeu dans tes bibliothèques Steam (sur tous les disques), dans le registre
+  Windows (Steam et GOG), puis dans les dossiers habituels.
+- Il copie deux fichiers dans `bin\Win32` du jeu : `xinput9_1_0.dll` (le mod) et
+  `CS2FreeParty.ini` (tes réglages, jamais écrasé). Aucun fichier du jeu n'est modifié.
+- Si un autre mod utilise déjà `xinput9_1_0.dll`, il n'y touche pas et te le dit.
+- Si ta version du jeu n'est pas celle qui a été testée, il te prévient (le mod se met alors en
+  pause tout seul, sans risque).
 
 > Une sauvegarde faite pendant que ta formation est active contient cette équipe (c'est une
 > équipe valide pour le jeu). Sans le mod, l'histoire la remplacera au prochain changement
@@ -96,8 +108,13 @@ décompressé dans `tools\llvm-mingw` (ignoré par git).
 build.bat
 ```
 
-Produit `dist\xinput9_1_0.dll` (32 bits) et y copie `CS2FreeParty.ini`, `install.bat`,
-`uninstall.bat`.
+Produit `dist\CS2FreeParty-Setup.exe` : l'installateur, qui contient le mod
+(`build\xinput9_1_0.dll`, 32 bits) et le `.ini` par défaut. C'est le seul fichier à distribuer.
+
+Options en ligne de commande de l'installateur (relance en administrateur, tests) :
+`/install "<dossier du jeu>"`, `/uninstall "<dossier du jeu>" [/all]`, `/detect <fichier>`
+(écrit le dossier détecté). Codes de sortie : 0 OK, 1 échec, 2 accès refusé, 3 DLL d'un autre
+mod présente.
 
 ## Fonctionnement
 
