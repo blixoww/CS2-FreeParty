@@ -318,9 +318,9 @@ void TickMecha(void* altina) {
   }
   auto* flags = reinterpret_cast<uint32_t*>(mecha + 0x3D4);
 
-  if (*flags & 0x80) {
-    // Hidden: one unit behind Altina, like in battle (yaw in radians).
-    s_visibleSince = 0;
+  // One unit behind Altina, facing like her, as in battle. Yaw = rotation.y in radians, measured
+  // in game: forward = (sin yaw, 0, cos yaw).
+  auto placeBehind = [&] {
     const auto* a = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xDC);
     const auto* r = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xEC);
     auto* m = reinterpret_cast<float*>(mecha + 0xDC);
@@ -328,6 +328,10 @@ void TickMecha(void* altina) {
     m[1] = a[1];
     m[2] = a[2] - cosf(r[1]);
     memcpy(mecha + 0xEC, r, 12);
+  };
+  if (*flags & 0x80) {
+    s_visibleSince = 0;
+    placeBehind();
     return;
   }
   // Made visible by Altina's attack: its own blow runs in parallel (its own animation slot),
@@ -342,6 +346,7 @@ void TickMecha(void* altina) {
                    static_cast<int>(fn) == FunctionIndex(*reinterpret_cast<void**>(slot0 + 0x64), "AniFieldAttack");
   s_lastFn = fn;
   if (!s_visibleSince || newAttack) {
+    placeBehind();  // Altina turns towards the enemy right before attacking
     s_visibleSince = GetTickCount() | 1;
     bool ok = game::RunActorAni(mecha, "AniBtlAttack", 0);
     Log("mecha: blow %s", ok ? "played" : "failed");
