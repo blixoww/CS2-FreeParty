@@ -62,3 +62,19 @@ d'événement).
 - Les personnages ajoutés hors histoire ont leurs stats (niveau, PV) mais aucun équipement.
 - Le jeu traite ses messages avec `PeekMessageA`/`DispatchMessageA` à chaque image : la fenêtre
   du jeu est sous-classée et le mod travaille dans `WM_TIMER` / `WM_APP` sur le fil principal.
+
+## Modèles 3D sur la carte, stats, crafts (ajouts)
+
+| Adresse / offset | Rôle |
+|---|---|
+| `0x00553830` | `Field::SyncPartyActors()` (thiscall, sans argument) : crée avec `createChara` (`0x0054A930`) le modèle de chaque membre de l'équipe absent de la carte, marque l'acteur `+0x3C8 = 1`. Appelée au chargement de carte, par les menus d'équipe et les scripts. **Accrochée par le mod.** |
+| `0x00553640` | `Field::releaseCharacter(acteur)` (thiscall, 1 argument) : libère proprement un modèle (enfants, liste `+0xA90`, caméra, `+0xB34`/`+0xB38`). |
+| `0x00543990` | Met à jour les données par personnage `+0x1891B8 + id×0x20` pour chaque membre. |
+| `0x00600050` | Instruction de script `popup` : « Specified character does not exist » si le modèle manque (la scène se bloque ensuite). |
+| objet + `0x180D9C + id×0x40` | Stats (mots u16) : PV u32, PV max u32, PE, PE max, PC, PC max, FOR, DEF, ATS, ADF, VIT, DEX, AGI, MOV, …, **niveau (mot 18)**, **EXP u32 (mots 20-21)**. Deuxième copie à `+0x18199C`. |
+| objet + `0x183B04 + id×8` | Crafts affichés en combat (tableau dynamique). `+0x183C84` : crafts appris. `+0x183E04` : arts. |
+
+Animations de terrain : les personnages jouables ont un paquet `C_xxx_HS1.pkg` chargé par
+`Ani_HS1_Load` dans `data/scripts/ani/dat_us/<perso>.dat`. Altina (`npc070`) et Clotilde
+(`npc016`) ont une entrée `AniFieldAttack` mais pas de paquet HS1 ; Crow (`npc018`) n'a aucune
+animation d'attaque de terrain.
