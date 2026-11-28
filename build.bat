@@ -17,7 +17,7 @@ set "FLAGS=-std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field
 
 echo [1/3] Mod (xinput9_1_0.dll)
 "%CXX%" %FLAGS% -DWIN32_LEAN_AND_MEAN -shared -Wl,--kill-at ^
-  src\dllmain.cpp src\core.cpp src\game.cpp src\hook.cpp src\config.cpp src\ui.cpp src\log.cpp ^
+  src\dllmain.cpp src\core.cpp src\game.cpp src\hook.cpp src\anipatch.cpp src\config.cpp src\ui.cpp src\log.cpp ^
   -o build\xinput9_1_0.dll -luser32 -lgdi32 -lkernel32
 if errorlevel 1 exit /b 1
 

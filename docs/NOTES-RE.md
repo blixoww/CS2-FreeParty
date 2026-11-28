@@ -90,3 +90,24 @@ animation d'attaque de terrain.
 
 Le modèle du personnage contrôlé reste affiché pendant les scènes : le mod rend la main au
 leader de l'histoire au début d'un événement si besoin, puis la redonne à la fin.
+
+## Scripts d'animation (`data/scripts/ani/dat_us/*.dat`)
+
+Chargés tels quels en mémoire ; un acteur y pointe par `acteur + 0x4B8 + 0x64` (emplacement 0).
+En-tête `u32[8]` : `{0x20, 0x20, tableFonctions, ?, tableNoms, nbFonctions, ?, 0xABCDEF00}`,
+nom du script en `+0x20`. Fonction i : corps à `base + u32 tableFonctions[i]`, nom à
+`base + u16 tableNoms[i]`. Les sauts (`05 …`) sont des adresses absolues dans le fichier.
+
+Instructions repérées : `01` fin · `02 0B "nom"` appel · `05` saut conditionnel · `10 u16` attente ·
+`22 chr "MOTION"` mouvement · `24 04 chr "PAQUET"` charger un paquet · `27 0A chr n "x.eff"`
+charger l'effet n · `27 0C chr n …` jouer l'effet n · `28 1A` attaque de terrain de l'objet
+attaché (→ `0x540220`) · `2B`/`2C chr u32` poser/effacer des drapeaux (`0x80`, `0x20`, `0x01` = caché) ·
+`32 3A chr u16…` voix · `33 03 chr 36 00 "n"` jouer l'animation n.
+
+Gestionnaires : table `0x10F79B8 + 8 × opcode` (ex. `0x28` → `0x5ECCE0`, sous-code `0x1A` → `0x540220`).
+`0x501760` lance une fonction d'animation (9 arguments) ; `0x5007E0` teste seulement si elle tourne.
+
+Clotilde : son `Init` ne charge paquet de combat, arme et effets 130/129 qu'en combat ; sur le
+terrain l'attaque échoue sur « play_effect(130): not effect data ». Altina : `AniFieldAttack`
+sans animation ; son mecha (`C_NPC079`, acteur id 71 attaché via `+0x984`) n'a pas de script
+chargé sur le terrain (`slot+0x64 = 0`).

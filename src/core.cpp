@@ -4,6 +4,7 @@
 #include <mutex>
 
 #include "characters.h"
+#include "anipatch.h"
 #include "hook.h"
 #include "log.h"
 #include "ui.h"
@@ -229,8 +230,7 @@ void Tick() {
     uint16_t id = game::ControlledCharId(&actor);
     const CharInfo* c = id != 0xFFFF ? FindChar(id) : nullptr;
     if (c && c->battleAnimsOnField && actor && actor != s_loadedFor) {
-      bool ok = game::RunActorAni(actor, "Ani_BT1_Load");
-      Log("battle animations for field leader %u: %s", id, ok ? "loaded" : "failed");
+      anipatch::PrepareFieldAttack(actor, id);
       s_loadedFor = actor;
     }
   }

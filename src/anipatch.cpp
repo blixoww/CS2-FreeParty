@@ -1,0 +1,192 @@
+#include "anipatch.h"
+
+#include <windows.h>
+
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "game.h"
+#include "log.h"
+
+namespace anipatch {
+namespace {
+
+using Bytes = std::vector<uint8_t>;
+
+// Animation script (data/scripts/ani/dat_us/*.dat, loaded as-is in memory, pointed to by
+// actor + 0x4B8 + 0x64). Header: u32[8] = {0x20, 0x20, funcTableOff, ?, nameTableOff,
+// funcCount, ?, 0xABCDEF00}, then the script name at +0x20. Function i: body at
+// base + u32 funcTable[i], name at base + u16 nameTable[i]. Jumps inside bodies are absolute
+// offsets, so new code is placed elsewhere and the table entry is redirected (base + entry
+// is computed in 32 bits, any address works).
+struct Script {
+  const uint8_t* base = nullptr;
+  size_t size = 0;  // only known for files read from disk
+  uint32_t funcTable = 0, nameTable = 0, count = 0;
+};
+
+bool ParseHeader(const uint8_t* base, Script* s) {
+  const auto* h = reinterpret_cast<const uint32_t*>(base);
+  if (h[0] != 0x20 || h[7] != 0xABCDEF00u || h[5] == 0 || h[5] > 2000) return false;
+  s->base = base;
+  s->funcTable = h[2];
+  s->nameTable = h[4];
+  s->count = h[5];
+  return true;
+}
+
+int FindFunction(const Script& s, const char* name) {
+  for (uint32_t i = 0; i < s.count; ++i) {
+    uint16_t no = *reinterpret_cast<const uint16_t*>(s.base + s.nameTable + 2 * i);
+    if (strcmp(reinterpret_cast<const char*>(s.base + no), name) == 0) return static_cast<int>(i);
+  }
+  return -1;
+}
+
+uint32_t* Entry(const Script& s, int i) {
+  return reinterpret_cast<uint32_t*>(const_cast<uint8_t*>(s.base) + s.funcTable + 4 * i);
+}
+
+// Body of function `name` in a script read from disk (ends at the next function start).
+Bytes Body(const Script& s, const char* name) {
+  int i = FindFunction(s, name);
+  if (i < 0) return {};
+  uint32_t start = *Entry(s, i), end = static_cast<uint32_t>(s.size);
+  for (uint32_t k = 0; k < s.count; ++k) {
+    uint32_t o = *Entry(s, static_cast<int>(k));
+    if (o > start && o < end) end = o;
+  }
+  if (start >= s.size) return {};
+  return Bytes(s.base + start, s.base + end);
+}
+
+Bytes ReadGameFile(const char* rel) {
+  wchar_t exe[MAX_PATH];
+  GetModuleFileNameW(nullptr, exe, MAX_PATH);
+  std::wstring root = exe;  // ...\bin\Win32\ed8_2_PC_US.exe -> game folder
+  for (int up = 0; up < 3; ++up) root = root.substr(0, root.find_last_of(L'\\'));
+  std::wstring path = root + L"\\" + std::wstring(rel, rel + strlen(rel));
+  HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+  if (f == INVALID_HANDLE_VALUE) return {};
+  Bytes data(GetFileSize(f, nullptr));
+  DWORD got = 0;
+  ReadFile(f, data.data(), static_cast<DWORD>(data.size()), &got, nullptr);
+  CloseHandle(f);
+  data.resize(got);
+  return data;
+}
+
+bool LoadDiskScript(const char* file, Bytes* storage, Script* s) {
+  *storage = ReadGameFile(file);
+  if (storage->size() < 64 || !ParseHeader(storage->data(), s)) return false;
+  s->size = storage->size();
+  return true;
+}
+
+void Replace(Bytes* b, const Bytes& from, const Bytes& to) {
+  for (size_t i = 0; i + from.size() <= b->size(); ++i)
+    if (memcmp(b->data() + i, from.data(), from.size()) == 0) {
+      b->erase(b->begin() + i, b->begin() + i + from.size());
+      b->insert(b->begin() + i, to.begin(), to.end());
+      return;
+    }
+}
+
+size_t Find(const Bytes& b, const Bytes& what, size_t from = 0) {
+  for (size_t i = from; i + what.size() <= b.size(); ++i)
+    if (memcmp(b.data() + i, what.data(), what.size()) == 0) return i;
+  return std::string::npos;
+}
+
+Bytes Str(const char* s) { return Bytes(s, s + strlen(s) + 1); }  // with its terminating 0
+
+// Points function `name` of the loaded script at a permanent copy of `code`.
+bool Redirect(const Script& live, const char* name, const Bytes& code) {
+  int i = FindFunction(live, name);
+  if (i < 0 || code.empty()) return false;
+  auto* mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, code.size() + 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!mem) return false;
+  memcpy(mem, code.data(), code.size());  // the rest stays zeroed
+  *Entry(live, i) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(mem) - reinterpret_cast<uintptr_t>(live.base));
+  return true;
+}
+
+// --- recipes -----------------------------------------------------------------------------
+
+const Bytes kPlay0 = {0x33, 0x03, 0xFE, 0xFF, 0x36, 0x00, 0x30, 0x00};  // play animation "0"
+const Bytes kPlay2 = {0x33, 0x03, 0xFE, 0xFF, 0x36, 0x00, 0x32, 0x00};  // play animation "2"
+const Bytes kVoiceClotilde = {0x4A, 0x71, 0x4B, 0x71};
+const Bytes kVoiceAltina = {0x33, 0x75, 0x34, 0x75};
+
+// Clotilde: her Init loads her battle pack, weapon and attack effects (n°130, 129) only in
+// battle; on the field the attack then fails on "play_effect(130): not effect data".
+// Ani_BT1_Load becomes that battle-only block.
+bool PatchClotilde(const Script& live) {
+  Bytes disk;
+  Script s;
+  if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc016.dat", &disk, &s)) return false;
+  Bytes init = Body(s, "Init");
+  size_t a = Find(init, {0x24, 0x04, 0xFE, 0xFF});
+  Bytes tail = Str("battle/useitem.eff");
+  size_t b = Find(init, tail, a == std::string::npos ? 0 : a);
+  if (a == std::string::npos || b == std::string::npos) return false;
+  Bytes load(init.begin() + a, init.begin() + b + tail.size());
+  load.push_back(0x01);  // return
+  return Redirect(live, "Ani_BT1_Load", load);
+}
+
+// Altina: no field attack animation at all. Ani_BT1_Load also loads her attack effect into
+// slot 130, and AniFieldAttack becomes Clotilde's (complete) one with Altina's battle
+// attack animation "2" and her voices. Her mecha is not shown yet.
+bool PatchAltina(const Script& live) {
+  Bytes disk;
+  Script s;
+  if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc016.dat", &disk, &s)) return false;
+  Bytes attack = Body(s, "AniFieldAttack");
+  if (Find(attack, kPlay0) == std::string::npos || Find(attack, kVoiceClotilde) == std::string::npos) return false;
+  Replace(&attack, kPlay0, kPlay2);
+  Replace(&attack, kVoiceClotilde, kVoiceAltina);
+
+  Bytes load = {0x24, 0x04, 0xFE, 0xFF};
+  Bytes pack = Str("C_NPC070_BT1");
+  load.insert(load.end(), pack.begin(), pack.end());
+  load.push_back(0x00);
+  const Bytes effect = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130
+  load.insert(load.end(), effect.begin(), effect.end());
+  Bytes eff = Str("battle/atk044.eff");
+  load.insert(load.end(), eff.begin(), eff.end());
+  load.push_back(0x01);
+  return Redirect(live, "Ani_BT1_Load", load) && Redirect(live, "AniFieldAttack", attack);
+}
+
+// A rewritten entry points outside the file (scripts are well under 2 MB).
+bool AlreadyPatched(const Script& live) {
+  int i = FindFunction(live, "Ani_BT1_Load");
+  return i >= 0 && *Entry(live, i) >= 0x200000;
+}
+
+}  // namespace
+
+bool PrepareFieldAttack(void* actor, uint16_t id) {
+  if (id != 19 && id != 22) return false;
+  auto* slot0 = static_cast<uint8_t*>(actor) + 0x4B8;
+  const uint8_t* base = *reinterpret_cast<const uint8_t**>(slot0 + 0x64);
+  if (!base || IsBadReadPtr(base, 0x40)) return false;
+  Script live;
+  const char* expected = id == 19 ? "npc016" : "npc070";
+  if (!ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), expected) != 0) {
+    Log("field attack: script of char %u not recognised, left untouched", id);
+    return false;
+  }
+  if (!AlreadyPatched(live)) {
+    bool ok = id == 19 ? PatchClotilde(live) : PatchAltina(live);
+    Log("field attack: script of char %u %s", id, ok ? "rewritten" : "NOT rewritten (data not found)");
+    if (!ok) return false;
+  }
+  bool loaded = game::RunActorAni(actor, "Ani_BT1_Load");
+  Log("field attack: battle pack and effects for char %u %s", id, loaded ? "loaded" : "failed");
+  return loaded;
+}
+
+}  // namespace anipatch
