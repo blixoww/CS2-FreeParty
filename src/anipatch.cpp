@@ -219,9 +219,10 @@ bool PatchCrow(const Script& live) {
   if (p == std::string::npos || v == std::string::npos || p + 8 > battle.size() || v + 8 > battle.size() ||
       Find(attack, kPlay0) == std::string::npos || Find(attack, kVoiceClotilde) == std::string::npos)
     return false;
-  Bytes play(battle.begin() + p, battle.begin() + p + 8);
+  // His battle attack plays animation "2" with a "2" first parameter; on the field the other
+  // characters all use "6" (Altina's pose included): use the same form, animation "2".
   Bytes voice(battle.begin() + v + 4, battle.begin() + v + 8);
-  Replace(&attack, kPlay0, play);
+  Replace(&attack, kPlay0, kPlay2);
   Replace(&attack, kVoiceClotilde, voice);
 
   // Battle-only block of his Init: from the weapon attach (or the pack load) to useitem.eff.
