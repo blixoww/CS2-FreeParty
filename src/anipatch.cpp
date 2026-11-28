@@ -225,19 +225,16 @@ int FunctionIndex(const void* scriptBase, const char* name) {
 
 void TickMecha(void* altina) {
   PrepareMecha(altina);
-  constexpr uint32_t kHidden = 0x01 | 0x20 | 0x80;  // flags the game uses to hide it
   static void* s_shownMecha = nullptr;
-  static uint32_t s_savedFlags = 0;
   static DWORD s_hideAt = 0;
   static uint32_t s_lastFn = 0xFFFFFFFF;
 
   uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
   void* mecha = childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr;
-  auto flags = [](void* a) { return reinterpret_cast<uint32_t*>(static_cast<uint8_t*>(a) + 0x3D4); };
 
-  // Hide again once the attack is over.
+  // Hide again once the attack is over (the game's own hide: flags and model nodes).
   if (s_shownMecha && static_cast<LONG>(GetTickCount() - s_hideAt) >= 0) {
-    if (s_shownMecha == mecha) *flags(mecha) |= (s_savedFlags & kHidden);
+    if (s_shownMecha == mecha) game::HideActor(mecha);
     s_shownMecha = nullptr;
   }
   if (!mecha || !HolderScript(mecha)) return;
@@ -250,9 +247,9 @@ void TickMecha(void* altina) {
   s_lastFn = fn;
   if (!started || s_shownMecha) return;
 
-  s_savedFlags = *flags(mecha);
-  *flags(mecha) &= ~kHidden;
+  bool shown = game::ShowActor(mecha);  // flags *and* model nodes, like the game does
   bool ok = game::RunActorAni(mecha, "AniBtlAttack", 0);
+  Log("mecha: shown %s", shown ? "yes" : "no");
   s_shownMecha = mecha;
   s_hideAt = GetTickCount() + 1500;
   Log("mecha: field attack %s", ok ? "played" : "failed");

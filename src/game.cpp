@@ -246,6 +246,20 @@ bool LoadActorAniScript(void* actor, const char* name) {
   return true;
 }
 
+namespace {
+bool CallActorNoArg(uintptr_t fn, void* actor) {
+  // Both start with: push esi; mov esi, ecx; call +0x18 (show) / call 0x4FDCA0 (hide).
+  static const uint8_t kPrologue[] = {0x56, 0x8B, 0xF1, 0xE8, 0x18, 0x00, 0x00, 0x00};
+  if (!actor || memcmp(reinterpret_cast<void*>(fn), kPrologue, sizeof(kPrologue)) != 0) return false;
+  using Fn = void(__fastcall*)(void* actor, void* edx);
+  reinterpret_cast<Fn>(fn)(actor, nullptr);
+  return true;
+}
+}  // namespace
+
+bool ShowActor(void* actor) { return CallActorNoArg(0x4FDDE0, actor); }
+bool HideActor(void* actor) { return CallActorNoArg(0x4FDC80, actor); }
+
 bool RunActorAni(void* actor, const char* function, int slot) {
   // Actor::PlayAniFunction: thiscall, 9 stack arguments (ret 0x24). Called exactly like the
   // game starts "AniFieldAttack" (0x556D5E): (slot 0, name, 0, 1, 1, 0, -1.0f, 1.0f, 0).

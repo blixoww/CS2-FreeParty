@@ -90,6 +90,11 @@ void* FindFieldActor(uint16_t id);
 // after creating a party member's actor). Main thread only.
 bool LoadActorAniScript(void* actor, const char* name);
 
+// The game's own show / hide of an actor (0x4FDDE0 / 0x4FDC80): besides the flags, they make
+// the model node (+0x4B0) and its attached parts (+0x428..) visible or not. Main thread only.
+bool ShowActor(void* actor);
+bool HideActor(void* actor);
+
 // Runs an animation-script function (e.g. "Ani_BT1_Load") on a field actor, slot 0, the
 // way the game starts "AniFieldAttack" (0x501760). Main thread only.
 bool RunActorAni(void* actor, const char* function, int slot = 0);
