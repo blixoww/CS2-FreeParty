@@ -23,7 +23,9 @@ if errorlevel 1 exit /b 1
 
 echo [2/3] Ressources de l'installateur
 rem Icone : assets\custom.ico si elle existe (locale, non versionnee), sinon l'embleme du projet.
+set "THEME="
 if exist assets\custom.ico (
+  set "THEME=-DTHEME_AZURE"
   echo IDI_APP ICON "assets/custom.ico"> build\icon.rc
   echo       icone personnalisee : assets\custom.ico
 ) else (
@@ -33,7 +35,7 @@ if exist assets\custom.ico (
 if errorlevel 1 exit /b 1
 
 echo [3/3] Installateur (CS2FreeParty-Setup.exe)
-"%CXX%" %FLAGS% -municode -mwindows installer\installer.cpp build\installer_res.o ^
+"%CXX%" %FLAGS% %THEME% -municode -mwindows installer\installer.cpp build\installer_res.o ^
   -o dist\CS2FreeParty-Setup.exe -lole32 -lshell32 -lcomctl32 -ladvapi32 -luuid -lgdi32 -lmsimg32 -ldwmapi
 if errorlevel 1 exit /b 1
 

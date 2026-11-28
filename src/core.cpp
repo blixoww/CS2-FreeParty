@@ -42,11 +42,28 @@ void NotifyUi() {
 
 // --- writes (main thread, g_mu held) ---------------------------------------------------
 
+// The player's formation, plus (protection on) the members the story expects here, placed
+// last so they land in reserve: the map then still creates them and scenes can find them.
+game::Party BuildTeam(game::Party* kept) {
+  game::Party team = game::Sanitize(g_cfg.team), required;
+  if (g_cfg.protectStory)
+    for (auto id : game::Sanitize(g_snap.gameParty))
+      if (std::find(team.begin(), team.end(), id) == team.end()) required.push_back(id);
+  size_t room = game::kMaxParty > required.size() ? game::kMaxParty - required.size() : 0;
+  if (team.size() > room) team.resize(room);
+  team.insert(team.end(), required.begin(), required.end());
+  if (kept) *kept = required;
+  return team;
+}
+
 void WriteMine() {
-  game::Party team = game::Sanitize(g_cfg.team);
+  game::Party team = BuildTeam(&g_snap.kept);
   if (team.empty()) return;
   if (g_cfg.giveStarterKit)
-    for (auto id : team) game::GiveKitIfUnequipped(id, KitFor(g_cfg, id));
+    for (auto id : team) {
+      game::GiveKitIfUnequipped(id, KitFor(g_cfg, id));
+      if (const CharInfo* c = FindChar(id)) game::GiveCraftsIfNone(id, c->crafts, 5);
+    }
   game::WriteParty(team, game::ReserveOf(team), false);
   g_lastWritten = game::ReadParty();
   g_lastSeen = g_lastWritten;
@@ -89,13 +106,17 @@ void Tick() {
     changed = true;
     if (!g_lastWritten.empty() && cur != g_lastWritten && g_snap.mineActive &&
         SameSet(cur, g_lastWritten)) {
-      // Same members, new order: the player used the formation menu. Keep that order.
+      // Same members, new order: the player used the formation menu. Keep that order for
+      // the player's own picks (members kept for the story are not added to the formation).
       g_lastWritten = cur;
-      g_cfg.team = cur;
+      game::Party picks;
+      for (auto id : cur)
+        if (std::find(g_cfg.team.begin(), g_cfg.team.end(), id) != g_cfg.team.end()) picks.push_back(id);
+      g_cfg.team = picks;
       ConfigSaveGeneral(g_cfg);
       Log("formation reordered in game: %ls", TeamToString(cur).c_str());
     } else if (cur != g_lastWritten && g_snap.inGame && !g_cfg.team.empty() &&
-               SameSet(cur, g_cfg.team) && game::Consistent(cur, game::ReadReserve())) {
+               SameSet(cur, BuildTeam(nullptr)) && game::Consistent(cur, game::ReadReserve())) {
       // A save made with the player's formation was loaded: it is still "mine", and the
       // story party remembered earlier must not be overwritten by it.
       g_lastWritten = cur;
@@ -123,9 +144,6 @@ void Tick() {
     if (!game::Consistent(p, r)) {
       Log("inconsistent party detected (party=%ls reserve=%ls): fixing", IdsToString(p).c_str(),
           IdsToString(r).c_str());
-      game::Party fixed = game::Sanitize(p);
-      if (fixed.empty()) fixed = game::Sanitize(g_cfg.team);
-      g_cfg.team = fixed;
       WriteMine();
       g_snap.message = L"Équipe incohérente détectée et réparée automatiquement.";
       changed = true;
@@ -141,7 +159,7 @@ void Tick() {
     } else if (g_snap.altMode) {
       g_snap.message = L"Mode spécial de l'histoire actif : modification impossible pour l'instant.";
     } else if (todo == Pending::ApplyMine) {
-      if (game::Sanitize(g_cfg.team).empty()) {
+      if (BuildTeam(nullptr).empty()) {
         g_snap.message = L"Coche au moins un personnage.";
       } else {
         WriteMine();
@@ -291,6 +309,7 @@ void CoreStart(HMODULE, const std::wstring& iniPath) {
   if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
 
   g_snap.priorityMine = g_cfg.priorityMine;
+  g_snap.protectStory = g_cfg.protectStory;
   g_snap.team = g_cfg.team;
   g_snap.gameParty = g_cfg.lastGameParty;
   g_gameReserve = g_cfg.lastGameReserve;
@@ -370,6 +389,17 @@ void CoreRepair() {
     g_cfg.priorityMine = false;
     g_snap.priorityMine = false;
     ConfigSaveGeneral(g_cfg);
+  }
+  Kick();
+}
+
+void CoreSetProtectStory(bool on) {
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_cfg.protectStory = on;
+    g_snap.protectStory = on;
+    ConfigSaveGeneral(g_cfg);
+    if (g_snap.mineActive) g_pending = Pending::ApplyMine;
   }
   Kick();
 }

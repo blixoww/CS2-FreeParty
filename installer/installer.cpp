@@ -279,17 +279,33 @@ Result RunElevated(const std::wstring& args) {
 // Everything is painted by hand: dark steel background, crimson banner with the emblem,
 // gold titles, owner-drawn buttons. Texts live in globals and are drawn in WM_PAINT.
 
-const COLORREF kBg = RGB(21, 24, 31);
-const COLORREF kPanel = RGB(30, 34, 43);
-const COLORREF kCrimson = RGB(150, 20, 38);
-const COLORREF kCrimsonDark = RGB(70, 8, 18);
-const COLORREF kCrimsonHot = RGB(185, 30, 52);
-const COLORREF kGold = RGB(214, 176, 92);
-const COLORREF kGoldDark = RGB(140, 104, 40);
-const COLORREF kText = RGB(230, 232, 236);
-const COLORREF kMuted = RGB(150, 156, 168);
-const COLORREF kGreen = RGB(120, 200, 140);
-const COLORREF kErr = RGB(235, 110, 110);
+// Two themes. THEME_AZURE is chosen by build.bat when a custom icon (assets\custom.ico) is
+// used: azure like Crossbell, soft green and gold to match a KeA portrait. Default: crimson.
+#ifdef THEME_AZURE
+const COLORREF kBg = RGB(14, 24, 40), kPanel = RGB(22, 38, 60), kPanelHot = RGB(34, 56, 86),
+               kPanelPressed = RGB(16, 28, 46), kLine = RGB(40, 62, 92);
+const COLORREF kBannerA = RGB(18, 58, 110), kBannerB = RGB(56, 136, 200);
+const COLORREF kAccent = RGB(196, 226, 120), kAccentDark = RGB(122, 160, 60);  // KeA's hair
+const COLORREF kGoldLine = RGB(236, 204, 96);                                    // KeA's eyes
+const COLORREF kTitleColor = RGB(236, 248, 204);
+const COLORREF kPrimary = RGB(132, 188, 64), kPrimaryDark = RGB(98, 146, 44), kPrimaryHot = RGB(154, 210, 86),
+               kPrimaryText = RGB(14, 34, 60), kPrimaryBorder = RGB(236, 204, 96), kPrimaryOff = RGB(46, 62, 80);
+const COLORREF kLogoInset = RGB(232, 244, 252);
+const COLORREF kText = RGB(232, 238, 246), kMuted = RGB(140, 162, 190);
+const COLORREF kGreen = RGB(160, 226, 120), kErr = RGB(240, 120, 120);
+#else
+const COLORREF kBg = RGB(21, 24, 31), kPanel = RGB(30, 34, 43), kPanelHot = RGB(48, 54, 66),
+               kPanelPressed = RGB(24, 27, 34), kLine = RGB(50, 55, 66);
+const COLORREF kBannerA = RGB(70, 8, 18), kBannerB = RGB(150, 20, 38);
+const COLORREF kAccent = RGB(214, 176, 92), kAccentDark = RGB(140, 104, 40);
+const COLORREF kGoldLine = RGB(214, 176, 92);
+const COLORREF kTitleColor = RGB(214, 176, 92);
+const COLORREF kPrimary = RGB(150, 20, 38), kPrimaryDark = RGB(70, 8, 18), kPrimaryHot = RGB(185, 30, 52),
+               kPrimaryText = RGB(255, 246, 225), kPrimaryBorder = RGB(214, 176, 92), kPrimaryOff = RGB(60, 40, 44);
+const COLORREF kLogoInset = RGB(16, 18, 24);
+const COLORREF kText = RGB(230, 232, 236), kMuted = RGB(150, 156, 168);
+const COLORREF kGreen = RGB(120, 200, 140), kErr = RGB(235, 110, 110);
+#endif
 
 HFONT g_title, g_label, g_btnFont, g_small;
 HICON g_logo;
@@ -458,30 +474,30 @@ void Paint(HWND hwnd) {
 
   Fill(dc, 0, 0, cr.right, cr.bottom, kBg);
   // Banner.
-  GradientH(dc, 0, 0, cr.right, S(118), kCrimsonDark, kCrimson);
-  Fill(dc, 0, S(118), cr.right, S(3), kGold);
-  Fill(dc, 0, S(121), cr.right, S(1), kGoldDark);
+  GradientH(dc, 0, 0, cr.right, S(118), kBannerA, kBannerB);
+  Fill(dc, 0, S(118), cr.right, S(3), kGoldLine);
+  Fill(dc, 0, S(121), cr.right, S(1), kAccentDark);
   // Portrait frame: gold border, dark inset, then the icon.
-  Fill(dc, S(16), S(9), S(100), S(100), kGold);
-  Fill(dc, S(18), S(11), S(96), S(96), kGoldDark);
-  Fill(dc, S(19), S(12), S(94), S(94), RGB(16, 18, 24));
+  Fill(dc, S(16), S(9), S(100), S(100), kGoldLine);
+  Fill(dc, S(18), S(11), S(96), S(96), kAccentDark);
+  Fill(dc, S(19), S(12), S(94), S(94), kLogoInset);
   DrawIconEx(dc, S(20), S(13), g_logo, S(92), S(92), 0, nullptr, DI_NORMAL);
-  Text(dc, L"CS2 FREE PARTY", {S(126), S(24), cr.right - S(16), S(64)}, g_title, kGold, DT_LEFT | DT_SINGLELINE);
+  Text(dc, L"CS2 FREE PARTY", {S(126), S(24), cr.right - S(16), S(64)}, g_title, kTitleColor, DT_LEFT | DT_SINGLELINE);
   Text(dc, L"Choisis ton équipe dans Trails of Cold Steel II", {S(128), S(68), cr.right - S(16), S(94)}, g_label,
        kText, DT_LEFT | DT_SINGLELINE);
 
   // Game folder panel.
   RECT panel = {S(20), S(142), cr.right - S(20), S(222)};
   Fill(dc, panel.left, panel.top, panel.right - panel.left, panel.bottom - panel.top, kPanel);
-  Fill(dc, panel.left, panel.top, S(4), panel.bottom - panel.top, kCrimson);
-  Text(dc, L"DOSSIER DU JEU", {S(36), S(150), S(300), S(170)}, g_small, kGold, DT_LEFT | DT_SINGLELINE);
+  Fill(dc, panel.left, panel.top, S(4), panel.bottom - panel.top, kAccent);
+  Text(dc, L"DOSSIER DU JEU", {S(36), S(150), S(300), S(170)}, g_small, kAccent, DT_LEFT | DT_SINGLELINE);
   Text(dc, g_pathText, {S(36), S(172), cr.right - S(36), S(214)}, g_label,
        IsGameDir(g_gameDir) ? kText : kErr, DT_LEFT | DT_WORDBREAK | DT_PATH_ELLIPSIS);
 
   // Status and footer.
   Text(dc, g_statusText, {S(20), S(352), cr.right - S(20), S(374)}, g_label, g_statusColor,
        DT_CENTER | DT_SINGLELINE);
-  Fill(dc, S(20), S(388), cr.right - S(40), S(1), RGB(50, 55, 66));
+  Fill(dc, S(20), S(388), cr.right - S(40), S(1), kLine);
   Text(dc, L"Mod non officiel  ·  aucun fichier du jeu n'est modifié", {S(20), S(394), cr.right - S(20), S(414)},
        g_small, kMuted, DT_CENTER | DT_SINGLELINE);
 
@@ -502,16 +518,16 @@ void DrawButton(const DRAWITEMSTRUCT* di) {
 
   COLORREF bg, border, fg;
   if (primary) {
-    bg = disabled ? RGB(60, 40, 44) : pressed ? kCrimsonDark : hot ? kCrimsonHot : kCrimson;
-    border = disabled ? RGB(90, 80, 70) : kGold;
-    fg = disabled ? kMuted : RGB(255, 246, 225);
+    bg = disabled ? kPrimaryOff : pressed ? kPrimaryDark : hot ? kPrimaryHot : kPrimary;
+    border = disabled ? kLine : kPrimaryBorder;
+    fg = disabled ? kMuted : kPrimaryText;
   } else {
-    bg = disabled ? kBg : pressed ? RGB(24, 27, 34) : hot ? RGB(48, 54, 66) : kPanel;
-    border = disabled ? RGB(50, 55, 66) : hot ? kGold : kGoldDark;
-    fg = disabled ? RGB(90, 96, 108) : kText;
+    bg = disabled ? kBg : pressed ? kPanelPressed : hot ? kPanelHot : kPanel;
+    border = disabled ? kLine : hot ? kAccent : kAccentDark;
+    fg = disabled ? kLine : kText;
   }
   Fill(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, bg);
-  if (primary && !disabled) GradientH(dc, r.left, r.top, r.right - r.left, S(3), kGold, kGoldDark);
+  if (primary && !disabled) GradientH(dc, r.left, r.top, r.right - r.left, S(3), kGoldLine, kAccent);
   Frame(dc, r, border, primary ? S(2) : 1);
   wchar_t text[64];
   GetWindowTextW(di->hwndItem, text, 64);
@@ -582,7 +598,7 @@ void DarkTitleBar(HWND hwnd) {
   // Windows 10/11: dark caption; Windows 11: caption tinted like the banner. Ignored elsewhere.
   BOOL dark = TRUE;
   DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
-  COLORREF caption = kCrimsonDark, text = kGold;
+  COLORREF caption = kBannerA, text = kTitleColor;
   DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
   DwmSetWindowAttribute(hwnd, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof(text));
 }

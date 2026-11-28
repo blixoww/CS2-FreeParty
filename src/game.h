@@ -29,7 +29,7 @@ Party ReadReserve();
 // members means 7 fighters. The canonical reserve is everyone after the 4th slot.
 Party ReserveOf(const Party& party);
 
-// Known character, no duplicate, at most kMaxParty.
+// Valid character id (< 48, the game's character table size), no duplicate, at most kMaxParty.
 Party Sanitize(const Party& party);
 
 // True if party/reserve are consistent with what the mod would write.
@@ -52,5 +52,8 @@ struct Kit {
 // Gives `kit` to character `id` only if they have neither a weapon nor a master quartz
 // (i.e. they were never equipped). Returns true if something was written.
 bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
+
+// Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
+bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
 }  // namespace game

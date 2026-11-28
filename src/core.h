@@ -15,6 +15,8 @@ struct Snapshot {
   bool altMode = false;    // special story mode: the mod stays passive
   bool mineActive = false;  // the party in memory is the one the mod wrote
   bool priorityMine = false;
+  bool protectStory = true;
+  game::Party kept;        // story members the mod kept in the party (protection)
   bool fieldStale = false; // active members not on the current map yet: change zone
   bool safeMode = false;   // previous session crashed: nothing automatic until the player acts
   game::Party current;     // party as it is in memory right now
@@ -33,7 +35,8 @@ void CoreSetTeam(const game::Party& team);   // selection changed in the window
 void CoreSetPriority(bool mine);             // also applies/restores right away
 void CoreApplyMine();
 void CoreRestoreGame();
-void CoreRepair();  // story party back (or current party made consistent), priority to the game
+void CoreRepair();                  // story party back (or current one made consistent), priority to the game
+void CoreSetProtectStory(bool on);  // re-applies the formation if it is active
 void CoreSetUiWindow(HWND ui);               // receives WM_APP_REFRESH on changes
 void CoreSavePreset(const std::wstring& name, const game::Party& team);
 void CoreDeletePreset(const std::wstring& name);

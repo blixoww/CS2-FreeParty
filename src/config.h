@@ -11,6 +11,7 @@ struct Config {
   unsigned hotkey = 0x77;     // VK_F8
   bool priorityMine = false;  // false: the game decides the party (default)
   bool giveStarterKit = true;
+  bool protectStory = true;   // keep the members the story expects (in reserve) when applying
   game::Party team;                                // the player's current selection
   std::map<std::wstring, game::Party> presets;     // name -> team
   std::map<unsigned short, game::Kit> kitOverrides;  // char id -> kit

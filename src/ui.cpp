@@ -25,6 +25,7 @@ enum : int {
   IDC_APPLY,
   IDC_RESTORE,
   IDC_REPAIR,
+  IDC_PROTECT,
 };
 
 HWND g_wnd = nullptr;
@@ -82,6 +83,7 @@ void Refresh() {
     SyncChecks();
   }
   CheckRadioButton(g_wnd, IDC_PRIO_GAME, IDC_PRIO_MINE, s.priorityMine ? IDC_PRIO_MINE : IDC_PRIO_GAME);
+  CheckDlgButton(g_wnd, IDC_PROTECT, s.protectStory ? BST_CHECKED : BST_UNCHECKED);
   std::wstring cur = L"Équipe en jeu : " + OrNone(s.current);
   if (s.inGame) cur += s.mineActive ? L"   [ta formation]" : L"   [formation du jeu]";
   if (s.safeMode) cur += L"   [MODE SÛR]";
@@ -91,12 +93,14 @@ void Refresh() {
   // Story members missing from the party in memory: scenes that use them can fail
   // ("Specified character does not exist").
   game::Party absent;
-  if (s.mineActive)
+  if (s.mineActive && !s.protectStory)
     for (auto id : s.gameParty)
       if (std::find(s.current.begin(), s.current.end(), id) == s.current.end()) absent.push_back(id);
   std::wstring msg = s.message;
   if (s.fieldStale)
     msg = L"➜ Change de zone (porte, sortie de carte) pour que ton équipe apparaisse sur le terrain.";
+  if (s.mineActive && s.protectStory && !s.kept.empty())
+    msg += L"\nGardés pour l'histoire (en réserve) : " + TeamToString(s.kept) + L".";
   if (!absent.empty())
     msg += L"\n⚠ L'histoire attend " + TeamToString(absent) +
            L" ici : une scène avec eux peut afficher une erreur. Garde-les ou reviens à la formation du jeu.";
@@ -172,6 +176,18 @@ void OnCommand(int id) {
     case IDC_PRIO_MINE: CoreSetPriority(true); break;
     case IDC_APPLY: CoreApplyMine(); break;
     case IDC_RESTORE: CoreRestoreGame(); break;
+    case IDC_PROTECT: {
+      bool on = IsDlgButtonChecked(g_wnd, IDC_PROTECT) == BST_CHECKED;
+      if (!on && MessageBoxW(g_wnd,
+                             L"Sans protection, les personnages attendus par l'histoire peuvent manquer sur la carte : "
+                             L"une scène qui les utilise peut alors bloquer le jeu.\n\nDésactiver quand même ?",
+                             L"CS2 Free Party", MB_YESNO | MB_ICONWARNING) != IDYES) {
+        CheckDlgButton(g_wnd, IDC_PROTECT, BST_CHECKED);
+        break;
+      }
+      CoreSetProtectStory(on);
+      break;
+    }
     case IDC_REPAIR:
       if (MessageBoxW(g_wnd,
                       L"Remettre l'équipe prévue par l'histoire (et repasser la priorité au jeu) ?\n\n"
@@ -225,6 +241,9 @@ void BuildControls() {
   Make(L"BUTTON", L"Supprimer", BS_PUSHBUTTON | WS_TABSTOP, 368, y + 21, 72, 26, IDC_PRESET_DELETE);
   y += 66;
 
+  Make(L"BUTTON", L"Protéger l'histoire (recommandé) : garde en réserve les personnages qu'elle attend",
+       BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP, 12, y, W, 34, IDC_PROTECT);
+  y += 40;
   Make(L"BUTTON", L"Priorité quand l'histoire change l'équipe", BS_GROUPBOX, 8, y, W + 4, 50);
   Make(L"BUTTON", L"Le jeu (défaut)", BS_AUTORADIOBUTTON | WS_GROUP | WS_TABSTOP, 20, y + 22, 150, 20,
        IDC_PRIO_GAME);

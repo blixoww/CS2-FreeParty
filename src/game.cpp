@@ -30,8 +30,14 @@ constexpr uint32_t kFieldActorCount = 0xA90;   // u16
 constexpr uint32_t kFieldActorList = 0xA94;    // actor* array
 constexpr uint32_t kActorCharId = 0x3C4;       // u16 character id in an actor
 
+// Craft lists: per character a dyn array {count|flag, u16*} (stride 8), copied by the save
+// code at 0x56FBC0 (15 entries each). A = crafts shown in battle, B = learned crafts.
+constexpr uint32_t kOffCraftsA = 0x183B04;
+constexpr uint32_t kOffCraftsB = 0x183C84;
+constexpr uint32_t kCraftsStride = 8;
+
 constexpr uint16_t kEmptySlot = 9999;
-constexpr uint16_t kMaxCharId = 40;
+constexpr uint16_t kMaxCharId = 48;  // the save code loops over 0x30 characters
 
 // Bit 31 of a dyn array count tells the game "not owned, do not free" (seen at 0x51C55C).
 constexpr uint32_t kNotOwned = 0x80000000u;
@@ -56,6 +62,7 @@ const Signature kSignatures[] = {
 
 alignas(16) uint16_t g_partyBuf[16];
 alignas(16) uint16_t g_reserveBuf[16];
+alignas(16) uint16_t g_craftBuf[kMaxCharId][2][16];
 
 uint8_t* Obj() { return *reinterpret_cast<uint8_t**>(kGameObjectPtr); }
 
@@ -124,7 +131,7 @@ Party ReserveOf(const Party& party) {
 Party Sanitize(const Party& party) {
   Party out;
   for (auto id : party) {
-    if (!FindChar(id)) continue;
+    if (id >= kMaxCharId) continue;
     bool dup = false;
     for (auto o : out) dup |= o == id;
     if (!dup && out.size() < kMaxParty) out.push_back(id);
@@ -167,6 +174,26 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
   if (!Consistent(p, r)) r = ReserveOf(p);
   WriteArray(kOffParty, g_partyBuf, p);
   WriteArray(kOffReserve, g_reserveBuf, r);
+}
+
+bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
+  if (!Ready() || id >= kMaxCharId || !crafts || !crafts[0]) return false;
+  uint8_t* obj = Obj();
+  auto* a = reinterpret_cast<DynArrayU16*>(obj + kOffCraftsA + id * kCraftsStride);
+  auto* b = reinterpret_cast<DynArrayU16*>(obj + kOffCraftsB + id * kCraftsStride);
+  if ((a->count & ~kNotOwned) || (b->count & ~kNotOwned)) return false;  // keep the player's crafts
+  size_t n = 0;
+  while (n < max && n < 15 && crafts[n]) ++n;
+  for (int list = 0; list < 2; ++list) {
+    uint16_t* buf = g_craftBuf[id][list];
+    for (size_t i = 0; i < 16; ++i) buf[i] = i < n ? crafts[i] : 0xFFFF;
+  }
+  a->data = g_craftBuf[id][0];
+  a->count = static_cast<uint32_t>(n) | kNotOwned;
+  b->data = g_craftBuf[id][1];
+  b->count = static_cast<uint32_t>(n) | kNotOwned;
+  Log("starter crafts for char %u: %u crafts", id, static_cast<unsigned>(n));
+  return true;
 }
 
 int MissingFieldActors(const Party& party) {
