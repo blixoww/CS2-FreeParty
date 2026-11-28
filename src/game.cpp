@@ -263,6 +263,22 @@ void* FieldObject() {
   return Readable(field + kFieldActorCount, 8) ? field : nullptr;
 }
 
+bool EventRunning() {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  if (!field || !Readable(field + 0xE28, 0x34)) return false;
+  return field[0xE28] != 0 || field[0xE58] != 0;
+}
+
+bool InBattle() {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  return field && *reinterpret_cast<void**>(field + 0x61EC) != nullptr;
+}
+
+uint16_t FieldLeader() {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  return field ? *reinterpret_cast<uint16_t*>(field + 0x6148) : 0xFFFF;
+}
+
 void WithPartyExtended(const Party& extras, const std::function<void()>& fn) {
   static uint16_t buf[32];
   uint8_t* obj = Obj();

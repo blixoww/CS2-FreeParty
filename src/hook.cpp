@@ -66,21 +66,33 @@ bool InstallPartyActorHook() {
 
 void SetPreload(const game::Party& ids) { g_preload = ids; }
 
-bool EnsureLeaderInParty(const game::Party& party) {
+bool ChangeLeader(uint16_t id) {
   constexpr uintptr_t kChangeLeader = 0x555980;  // thiscall(field, u16 id), ret 4
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x66, 0x39, 0x81, 0x48, 0x61};
   using ChangeLeaderFn = void(__fastcall*)(void* field, void* edx, uint32_t id);
-  if (!g_installed || party.empty() ||
+  if (!g_installed || id >= 48 ||
       memcmp(reinterpret_cast<void*>(kChangeLeader), kPrologue, sizeof(kPrologue)) != 0)
     return false;
   auto* field = static_cast<uint8_t*>(game::FieldObject());
   if (!field) return false;
-  const uint16_t leader = *reinterpret_cast<uint16_t*>(field + 0x6148);
+  // Only to a character that has an actor on this map (otherwise control would be lost).
+  uint32_t n = *reinterpret_cast<uint16_t*>(field + 0xA90);
+  auto** actors = *reinterpret_cast<uint8_t***>(field + 0xA94);
+  bool hasActor = false;
+  for (uint32_t i = 0; i < n && i < 0x90 && !hasActor; ++i)
+    hasActor = actors[i] && *reinterpret_cast<uint16_t*>(actors[i] + 0x3C4) == id;
+  if (!hasActor) return false;
+  reinterpret_cast<ChangeLeaderFn>(kChangeLeader)(field, nullptr, id);
+  return true;
+}
+
+bool EnsureLeaderInParty(const game::Party& party) {
+  if (party.empty()) return false;
+  const uint16_t leader = game::FieldLeader();
   for (size_t i = 0; i < party.size() && i < 4; ++i)
     if (party[i] == leader) return false;  // already one of the active members
   Log("controlled character %u not in the active members: control goes to %u", leader, party[0]);
-  reinterpret_cast<ChangeLeaderFn>(kChangeLeader)(field, nullptr, party[0]);
-  return true;
+  return ChangeLeader(party[0]);
 }
 
 int ReleaseActorsExcept(const game::Party& keep) {

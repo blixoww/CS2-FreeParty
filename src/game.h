@@ -49,6 +49,16 @@ int MissingFieldActors(const Party& party);
 // The field ("map") object, or null when there is none / it is not readable.
 void* FieldObject();
 
+// A map event (cut-scene, story dialogue...) is running: field+0xE28 holds its function
+// name (e.g. "TU_00_BTL4_WIN") and field+0xE58 is non-zero, both empty on free roam.
+bool EventRunning();
+
+// A battle is in progress (field+0x61EC = battle object, used all over the battle code).
+bool InBattle();
+
+// Character id the player controls on the field (field+0x6148), 0xFFFF if no field.
+uint16_t FieldLeader();
+
 // Runs `fn` while the party array temporarily also contains `extras` (appended, max 30
 // members in total), then puts the exact previous array back. Used around the game's
 // actor sync so that extra characters get a 3D actor. No-op extension if no save is loaded.

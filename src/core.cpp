@@ -235,6 +235,32 @@ void Tick() {
     }
   }
 
+  // Scenes: the controlled character stays visible during a map event. If it is not one of
+  // the characters the story expects, control goes to the story's leader for the scene and
+  // comes back afterwards (not during a battle).
+  {
+    static bool s_inEvent = false;
+    static uint16_t s_savedLeader = 0xFFFF;
+    const bool ev = g_snap.inGame && game::EventRunning();
+    if (ev && !s_inEvent) {
+      const uint16_t leader = game::FieldLeader();
+      const auto& story = g_snap.gameParty;
+      if (!story.empty() && leader != 0xFFFF &&
+          std::find(story.begin(), story.end(), leader) == story.end() && hook::ChangeLeader(story[0])) {
+        s_savedLeader = leader;
+        Log("scene: control goes from %u to the story's leader %u", leader, story[0]);
+      }
+    } else if (!ev && s_inEvent) {
+      if (s_savedLeader != 0xFFFF && !game::InBattle()) {
+        const game::Party now = game::ReadParty();
+        if (std::find(now.begin(), now.end(), s_savedLeader) != now.end() && hook::ChangeLeader(s_savedLeader))
+          Log("scene over: control back to %u", s_savedLeader);
+        s_savedLeader = 0xFFFF;
+      }
+    }
+    if (ev != s_inEvent && !(!ev && s_savedLeader != 0xFFFF)) s_inEvent = ev;
+  }
+
   if (g_snap.modelsLoading && static_cast<LONG>(GetTickCount() - g_modelsReadyAt) >= 0) {
     g_snap.modelsLoading = false;
     changed = true;

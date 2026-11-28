@@ -23,6 +23,10 @@ bool RefreshFieldActors();
 // Without this the field switch key does nothing (it looks for the leader in the party).
 bool EnsureLeaderInParty(const game::Party& party);
 
+// Hands field control to character `id` with the game's ChangeLeader (0x555980). The
+// character must have an actor on the map. Main thread only.
+bool ChangeLeader(uint16_t id);
+
 // Releases (game's own releaseCharacter, 0x553640) the party actors of characters not in
 // `keep`. Never touches scene actors, the controlled character or the camera targets.
 // Main thread only, call it right after the player applied a formation. Returns the count.

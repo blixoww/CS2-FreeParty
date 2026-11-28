@@ -78,3 +78,15 @@ Animations de terrain : les personnages jouables ont un paquet `C_xxx_HS1.pkg` c
 `Ani_HS1_Load` dans `data/scripts/ani/dat_us/<perso>.dat`. Altina (`npc070`) et Clotilde
 (`npc016`) ont une entrée `AniFieldAttack` mais pas de paquet HS1 ; Crow (`npc018`) n'a aucune
 animation d'attaque de terrain.
+
+## Événements (scènes)
+
+| Offset (objet terrain) | Rôle |
+|---|---|
+| `+0xE28` | Nom de la fonction d'événement en cours (texte, ex. `TU_00_BTL4_WIN`), vide sur le terrain |
+| `+0xE58` | Non nul pendant un événement (2 observé) |
+| `+0x61EC` | Objet du combat en cours (null hors combat) |
+| `+0x6148` | Personnage contrôlé ; `0x555980` `ChangeLeader(id)` le change proprement |
+
+Le modèle du personnage contrôlé reste affiché pendant les scènes : le mod rend la main au
+leader de l'histoire au début d'un événement si besoin, puis la redonne à la fin.
