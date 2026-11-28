@@ -341,6 +341,28 @@ void HitFeedback(uint8_t* m, const float* attacker, int state, bool strong) {
   }
   reinterpret_cast<Vibrate>(0x5828C0)(game, strong ? 3 : 1, 0);
 }
+
+// What the game plays when a field attack defeats a monster: its "defeated" effect at full
+// size on the monster's body (model matrix at [+0x96C] + 0x10, else its position), and the
+// strong camera shake.
+void DefeatFeedback(uint8_t* m) {
+  auto* game = Obj();
+  float pos[3];
+  auto* model = *reinterpret_cast<uint8_t**>(m + 0x96C);
+  memcpy(pos, model && Readable(model + 0x40, 12) ? model + 0x40 : m + 0xDC, sizeof(pos));
+  float scale[3] = {1.0f, 1.0f, 1.0f};
+  using Getter = void*(__cdecl*)();
+  using PlayEffect = void*(__thiscall*)(void* mgr, void*, void*, float* pos, void*, float* scale, void* effect,
+                                        void*, void*, void*, void*, void*, uintptr_t, void*);
+  using Shake = void(__thiscall*)(void* camera, float, float, float, float, float);
+  void* effects = reinterpret_cast<Getter>(0x533600)();
+  void* defeated = *reinterpret_cast<void**>(game + 0x1057BC);
+  if (effects && defeated)
+    reinterpret_cast<PlayEffect>(0x5283E0)(effects, nullptr, nullptr, pos, nullptr, scale, defeated, nullptr,
+                                          nullptr, nullptr, nullptr, nullptr, 0x100, nullptr);
+  if (void* camera = reinterpret_cast<Getter>(0x5335F0)())
+    reinterpret_cast<Shake>(0x4DB220)(camera, 0.1f, 0.2f, 0.1f, 0.0f, 0.2f);
+}
 }  // namespace
 
 bool HitFieldMonster(void* monster, uint16_t attackerId) {
@@ -381,6 +403,7 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
   if (weak && !special && !boss) {
     if (st == 6 && !(flags & 0x20000000)) {
       // Already stunned and far weaker: defeated on the spot, with its rewards.
+      DefeatFeedback(m);
       using Cdecl2 = void(__cdecl*)(void*, int);
       using Remove = void(__thiscall*)(void* actor, int, int);
       using Defeat = void(__thiscall*)(void* field, void* player, void* monster);
@@ -416,7 +439,7 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
     }
   }
   if (!*what) return false;
-  HitFeedback(m, p, state, state == 6 || state == 8 || !state);
+  if (state) HitFeedback(m, p, state, state == 6 || state == 8);
   if (state) {
     *reinterpret_cast<uint16_t*>(m + 0x99A) = static_cast<uint16_t>(state);
     reinterpret_cast<SetState>(0x501590)(m, state, 1);
