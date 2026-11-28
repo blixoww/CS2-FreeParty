@@ -265,7 +265,15 @@ void Tick() {
     if (ev && !s_inEvent) {
       const uint16_t leader = game::FieldLeader();
       const auto& story = g_snap.gameParty;
-      if (!story.empty() && leader != 0xFFFF &&
+      std::string name = game::EventName();
+      std::string lower = name;
+      for (auto& ch : lower) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
+      // Chests (tbox*, LP_tbox*, Ftbox*...) are small interactions, not cut-scenes: switching
+      // the controlled character in the middle stops the chest from opening.
+      const bool small = lower.find("tbox") != std::string::npos || lower.find("chest") != std::string::npos ||
+                         lower.find("treasure") != std::string::npos;
+      Log("event: %s%s", name.c_str(), small ? " (interaction, control kept)" : "");
+      if (!small && !story.empty() && leader != 0xFFFF &&
           std::find(story.begin(), story.end(), leader) == story.end() && hook::ChangeLeader(story[0])) {
         s_savedLeader = leader;
         Log("scene: control goes from %u to the story's leader %u", leader, story[0]);

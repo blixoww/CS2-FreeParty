@@ -155,10 +155,33 @@ bool PatchAltina(const Script& live) {
   if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc016.dat", &disk, &s)) return false;
   Bytes attack = Body(s, "AniFieldAttack");
   if (Find(attack, kPlay0) == std::string::npos || Find(attack, kVoiceClotilde) == std::string::npos) return false;
-  // (28 1A, the engine's attached-object field attack, is not used: the mecha's own field
-  // attack starts with a condition that is false on the field, and Altina then stays frozen.
-  // The mecha is driven from TickMecha instead.)
-  Replace(&attack, kPlay0, kPlay2);
+
+  // Altina's own script: how her victory pose makes the mecha (chr 0x47) appear and placed,
+  // and how her S-craft hides it again.
+  Bytes altDisk;
+  Script alt;
+  if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc070.dat", &altDisk, &alt)) return false;
+  Bytes win = Body(alt, "AniBtlWin");
+  size_t a = Find(win, {0x28, 0x24, 0x51, 0x47});
+  size_t b = Find(win, {0x28, 0x3C, 0x47, 0x00, 0xFD, 0xFF});
+  Bytes scraft = Body(alt, "AniBtlSCraft00");
+  const Bytes hide = {0x2B, 0x47, 0x00, 0x80, 0x00, 0x00, 0x00, 0x2B, 0x47, 0x00, 0x20, 0x00, 0x00, 0x00};
+  if (a == std::string::npos || b == std::string::npos || b < a || Find(scraft, hide) == std::string::npos) {
+    Log("mecha: appearance sequence not found in npc070.dat");
+    return false;
+  }
+  Bytes appear(win.begin() + a, win.begin() + b + 14);  // ... 28 3C 47 00 FD FF int int
+  // Mecha: appear (victory-pose sequence), attack (her battle helper AniBtlAttack_Sub), then
+  // Altina's battle pose "2". Hidden again at the end.
+  Bytes seq = appear;
+  const Bytes call = {0x02, 0x0B};
+  seq.insert(seq.end(), call.begin(), call.end());
+  Bytes sub = Str("AniBtlAttack_Sub");
+  seq.insert(seq.end(), sub.begin(), sub.end());
+  seq.insert(seq.end(), kPlay2.begin(), kPlay2.end());
+  Replace(&attack, kPlay0, seq);
+  if (attack.empty() || attack.back() != 0x01) return false;
+  attack.insert(attack.end() - 1, hide.begin(), hide.end());
   Replace(&attack, kVoiceClotilde, kVoiceAltina);
 
   Bytes load = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130 (first: instant)
@@ -223,37 +246,7 @@ int FunctionIndex(const void* scriptBase, const char* name) {
   return FindFunction(s, name);
 }
 
-void TickMecha(void* altina) {
-  PrepareMecha(altina);
-  static void* s_shownMecha = nullptr;
-  static DWORD s_hideAt = 0;
-  static uint32_t s_lastFn = 0xFFFFFFFF;
-
-  uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
-  void* mecha = childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr;
-
-  // Hide again once the attack is over (the game's own hide: flags and model nodes).
-  if (s_shownMecha && static_cast<LONG>(GetTickCount() - s_hideAt) >= 0) {
-    if (s_shownMecha == mecha) game::HideActor(mecha);
-    s_shownMecha = nullptr;
-  }
-  if (!mecha || !HolderScript(mecha)) return;
-
-  // Altina's slot 0: current function index (+0x74) and her script (+0x64).
-  auto* slot0 = static_cast<uint8_t*>(altina) + 0x4B8;
-  uint32_t fn = *reinterpret_cast<uint32_t*>(slot0 + 0x74);
-  const void* script = *reinterpret_cast<void**>(slot0 + 0x64);
-  bool started = fn != s_lastFn && static_cast<int>(fn) == FunctionIndex(script, "AniFieldAttack");
-  s_lastFn = fn;
-  if (!started || s_shownMecha) return;
-
-  bool shown = game::ShowActor(mecha);  // flags *and* model nodes, like the game does
-  bool ok = game::RunActorAni(mecha, "AniBtlAttack", 0);
-  Log("mecha: shown %s", shown ? "yes" : "no");
-  s_shownMecha = mecha;
-  s_hideAt = GetTickCount() + 1500;
-  Log("mecha: field attack %s", ok ? "played" : "failed");
-}
+void TickMecha(void* altina) { PrepareMecha(altina); }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
   if (id != 19 && id != 22) return false;

@@ -304,6 +304,13 @@ bool EventRunning() {
   return field[0xE28] != 0 || field[0xE58] != 0;
 }
 
+std::string EventName() {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  if (!field || !Readable(field + 0xE28, 0x30)) return {};
+  const char* p = reinterpret_cast<const char*>(field + 0xE28);
+  return std::string(p, strnlen(p, 0x30));
+}
+
 bool InBattle() {
   auto* field = static_cast<uint8_t*>(FieldObject());
   return field && *reinterpret_cast<void**>(field + 0x61EC) != nullptr;

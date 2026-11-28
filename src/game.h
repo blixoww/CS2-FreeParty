@@ -53,6 +53,9 @@ void* FieldObject();
 // name (e.g. "TU_00_BTL4_WIN") and field+0xE58 is non-zero, both empty on free roam.
 bool EventRunning();
 
+// Name of the running map event (field+0xE28), empty if none.
+std::string EventName();
+
 // A battle is in progress (field+0x61EC = battle object, used all over the battle code).
 bool InBattle();
 
