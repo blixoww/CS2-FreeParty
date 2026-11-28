@@ -16,7 +16,10 @@ Exécutable Steam, md5 `a970b1eeabfde716156db0dab17d7ef3`, 32 bits, **sans ASLR*
 | `+0x18259C` | Équipe : `u16` ids de personnage, ordre de formation (max 7 en pratique) |
 | `+0x1825A4` | Réserve : ids des membres **hors combat** (= membres 5 à 7, ordre de remplacement) |
 | `+0x1825AC` / `+0x1825B4` | Équipe/réserve « alternatives », utilisées si `byte[+0xFF6]==0 && byte[+0x1751]&2` |
-| `+0x108400` | Bloc de sauvegarde : copié tel quel dans `saveNNN.dat` (taille `0x78998`) |
+| `+0x108400` | Bloc de sauvegarde : **instantané** reconstruit à chaque sauvegarde (taille `0x78998`) ; y écrire n'a aucun effet en jeu |
+| `+0x183804 + id×0x10` | Équipement **en jeu** : arme, armure, chaussures, accessoire 1, accessoire 2, … (`9999` = vide) |
+| `+0x1846A4 + id×0x12` | Orbement **en jeu** : master quartz + 8 quartz |
+| `+0x9C8` | → objet « terrain » : personnage contrôlé à `+0x6148`, acteurs de la carte à `+0xA90` (u16 nombre) / `+0xA94` (pointeurs, id du perso à `acteur+0x3C4`) |
 | `+0x18520C` | Groupes de `PartySelectMenu` (5 × 0x20, id `0x270F` = vide) |
 
 Une réserve vide avec 7 membres = **7 combattants** et 7 personnages jouables sur le terrain :
@@ -28,8 +31,11 @@ Fonctions repérées :
 - `0x0057A6D0`, `0x0057A8A0`, `0x0057A930` : variantes qui basculent sur les tableaux alternatifs.
 - `0x0056F440` : écriture de la sauvegarde (équipe → bloc `+0x46C`, réserve → `+0x47C`).
 - `0x0060AE70` : `PartySelectMenu` (sélection d'équipe en partie 2).
+- `0x00540FC0` : `setLeader(mode, id)` sur l'objet terrain (message de debug « setLeader %d %d »).
 
 ## Bloc de sauvegarde (offsets relatifs à `+0x108400`, identiques dans `saveNNN.dat`)
+
+Copie faite par `0x56F440` à partir des données en jeu (boucle `0x56F9F0`, 48 personnages).
 
 | Offset | Contenu |
 |---|---|

@@ -18,12 +18,11 @@ constexpr uint32_t kOffParty = 0x18259C;    // dyn array {u32 count|flag, u16* i
 constexpr uint32_t kOffReserve = 0x1825A4;  // dyn array, reserve order
 constexpr uint32_t kOffAltModeA = 0xFF6;    // byte; alt arrays used when ==0 and B&2
 constexpr uint32_t kOffAltModeB = 0x1751;   // byte
-constexpr uint32_t kOffSaveBlock = 0x108400;  // block written as-is into saveNNN.dat
-
-// Offsets inside the save block.
-constexpr uint32_t kOffEquip = 0x1C84;  // per char: 8 x u16 (weapon, armor, boots, acc1, acc2, ...)
+// Live character data (the save block at +0x108400 is only a snapshot the game rebuilds from
+// these when saving, see 0x56F9F0: writing there has no effect in game).
+constexpr uint32_t kOffEquip = 0x183804;  // per char: 8 x u16 (weapon, armor, boots, acc1, acc2, ...)
 constexpr uint32_t kEquipStride = 0x10;
-constexpr uint32_t kOffOrb = 0x26A4;  // per char: 9 x u16 (master quartz + 8 quartz)
+constexpr uint32_t kOffOrb = 0x1846A4;  // per char: 9 x u16 (master quartz + 8 quartz)
 constexpr uint32_t kOrbStride = 0x12;
 constexpr uint16_t kEmptySlot = 9999;
 constexpr uint16_t kMaxCharId = 40;
@@ -166,9 +165,9 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
 
 bool GiveKitIfUnequipped(uint16_t id, const Kit& kit) {
   if (!Ready() || id >= kMaxCharId) return false;
-  uint8_t* save = Obj() + kOffSaveBlock;
-  auto* equip = reinterpret_cast<uint16_t*>(save + kOffEquip + id * kEquipStride);
-  auto* orb = reinterpret_cast<uint16_t*>(save + kOffOrb + id * kOrbStride);
+  uint8_t* obj = Obj();
+  auto* equip = reinterpret_cast<uint16_t*>(obj + kOffEquip + id * kEquipStride);
+  auto* orb = reinterpret_cast<uint16_t*>(obj + kOffOrb + id * kOrbStride);
   // "Never equipped" = no weapon and no master quartz. Anything else is the player's build.
   if (equip[0] != kEmptySlot || orb[0] != kEmptySlot) return false;
   if (kit.weapon != 0xFFFF) equip[0] = kit.weapon;
