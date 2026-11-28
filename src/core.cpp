@@ -241,6 +241,7 @@ void Tick() {
       if (anipatch::PrepareFieldAttack(actor, id)) s_doneFor = actor;
       else s_nextTry = GetTickCount() + 1000;
     }
+    if (id == 22 && actor == s_doneFor) anipatch::TickMecha(actor);
   }
 
   // Heartbeat: proves in the log that this loop keeps running.

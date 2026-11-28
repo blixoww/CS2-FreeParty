@@ -185,24 +185,40 @@ bool AlreadyPatched(const Script& live) {
 namespace {
 // Altina's mecha (C_NPC079, attached through actor + 0x984) is created on the field as an
 // empty shell: no animation script. Give it its script and its battle pack.
-bool PrepareMecha(void* altina) {
+// The loaded script lives in the actor's animation holder (actor + 0x4B4, data at +0xB4);
+// the slots only point to it once something is played.
+const void* HolderScript(void* actor) {
+  auto* holder = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(actor) + 0x4B4);
+  if (!holder || IsBadReadPtr(holder, 0xB8)) return nullptr;
+  return *reinterpret_cast<void**>(holder + 0xB4);
+}
+
+// Done once per mecha actor, at most 5 attempts, never touching Altina's own animations.
+void PrepareMecha(void* altina) {
+  static void* s_done = nullptr;
+  static void* s_tried = nullptr;
+  static int s_attempts = 0;
   uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
   void* mecha = childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr;
-  if (!mecha) {
-    Log("mecha: no attached actor found for Altina (field attack without mecha)");
-    return true;  // nothing to retry
+  if (!mecha || mecha == s_done) return;
+  if (mecha != s_tried) {
+    s_tried = mecha;
+    s_attempts = 0;
   }
-  auto* slot0 = static_cast<uint8_t*>(mecha) + 0x4B8;
-  if (*reinterpret_cast<void**>(slot0 + 0x64) == nullptr) {
-    game::LoadActorAniScript(mecha, "npc079");
-    Log("mecha: animation script %s", *reinterpret_cast<void**>(slot0 + 0x64) ? "loaded" : "NOT loaded");
+  if (s_attempts >= 5) return;
+  ++s_attempts;
+  if (!HolderScript(mecha)) game::LoadActorAniScript(mecha, "npc079");
+  if (!HolderScript(mecha)) {
+    Log("mecha: animation script NOT loaded (attempt %d)", s_attempts);
+    return;
   }
-  if (*reinterpret_cast<void**>(slot0 + 0x64) == nullptr) return false;
   bool ok = game::RunActorAni(mecha, "Ani_BT1_Load", 3);
-  Log("mecha: battle pack %s", ok ? "loaded" : "failed");
-  return true;
+  Log("mecha: animation script ready, battle pack %s", ok ? "loaded" : "failed");
+  s_done = mecha;
 }
 }  // namespace
+
+void TickMecha(void* altina) { PrepareMecha(altina); }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
   if (id != 19 && id != 22) return false;
@@ -226,7 +242,6 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
   // Slot 3: not interrupted by walking / switching / attacking animations (slot 0).
   bool loaded = game::RunActorAni(actor, "Ani_BT1_Load", 3);
   Log("field attack: battle pack and effects for char %u %s", id, loaded ? "loaded" : "failed");
-  if (loaded && id == 22 && !PrepareMecha(actor)) return false;  // retried until the mecha is ready
   return loaded;
 }
 

@@ -11,4 +11,7 @@ namespace anipatch {
 // something was done for this character.
 bool PrepareFieldAttack(void* actor, uint16_t id);
 
+// While Altina is controlled: gives her mecha its animation script (once, separately).
+void TickMecha(void* altina);
+
 }  // namespace anipatch
