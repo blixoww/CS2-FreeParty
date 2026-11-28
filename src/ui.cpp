@@ -25,6 +25,7 @@ enum : int {
   IDC_APPLY,
   IDC_RESTORE,
   IDC_REPAIR,
+  IDC_HIDE_AFTER,
 };
 
 HWND g_wnd = nullptr;
@@ -172,7 +173,16 @@ void OnCommand(int id) {
     }
     case IDC_PRIO_GAME: CoreSetPriority(false); break;
     case IDC_PRIO_MINE: CoreSetPriority(true); break;
-    case IDC_APPLY: CoreApplyMine(); break;
+    case IDC_APPLY:
+      CoreApplyMine();
+      if (IsDlgButtonChecked(g_wnd, IDC_HIDE_AFTER) == BST_CHECKED) {
+        ShowWindow(g_wnd, SW_HIDE);
+        if (HWND game = CoreGameWindow()) SetForegroundWindow(game);
+      }
+      break;
+    case IDC_HIDE_AFTER:
+      CoreSetHideAfterApply(IsDlgButtonChecked(g_wnd, IDC_HIDE_AFTER) == BST_CHECKED);
+      break;
     case IDC_RESTORE: CoreRestoreGame(); break;
     case IDC_REPAIR:
       if (MessageBoxW(g_wnd,
@@ -236,6 +246,9 @@ void BuildControls() {
   Make(L"BUTTON", L"Appliquer ma formation", BS_PUSHBUTTON | WS_TABSTOP, 12, y, 210, 32, IDC_APPLY, g_bold);
   Make(L"BUTTON", L"Revenir à la formation du jeu", BS_PUSHBUTTON | WS_TABSTOP, 230, y, 210, 32, IDC_RESTORE);
   y += 38;
+  Make(L"BUTTON", L"Masquer la fenêtre après « Appliquer »", BS_AUTOCHECKBOX | WS_TABSTOP, 12, y, W, 22,
+       IDC_HIDE_AFTER);
+  y += 28;
   Make(L"BUTTON", L"Réparer (sécurité)", BS_PUSHBUTTON | WS_TABSTOP, 12, y, 210, 26, IDC_REPAIR);
   y += 32;
   g_lblMsg = Make(L"STATIC", L"", 0, 12, y, W, 72);
@@ -316,6 +329,7 @@ DWORD WINAPI UiThread(LPVOID) {
   SetWindowPos(g_wnd, nullptr, 0, 0, r.right - r.left, r.bottom - r.top, SWP_NOMOVE | SWP_NOZORDER);
 
   g_sel = CoreConfig().team;
+  CheckDlgButton(g_wnd, IDC_HIDE_AFTER, CoreConfig().hideAfterApply ? BST_CHECKED : BST_UNCHECKED);
   SyncChecks();
   FillPresets();
   Refresh();

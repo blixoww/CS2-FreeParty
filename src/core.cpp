@@ -474,6 +474,14 @@ void CoreRepair() {
   Kick();
 }
 
+void CoreSetHideAfterApply(bool on) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  g_cfg.hideAfterApply = on;
+  ConfigSaveGeneral(g_cfg);
+}
+
+HWND CoreGameWindow() { return g_gameWnd; }
+
 void CoreSetUiWindow(HWND ui) {
   std::lock_guard<std::mutex> lock(g_mu);
   g_ui = ui;

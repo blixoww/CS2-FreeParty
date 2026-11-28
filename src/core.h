@@ -36,7 +36,9 @@ void CoreSetPriority(bool mine);             // also applies/restores right away
 void CoreApplyMine();
 void CoreRestoreGame();
 void CoreRepair();                  // story party back (or current one made consistent), priority to the game
-void CoreSetUiWindow(HWND ui);               // receives WM_APP_REFRESH on changes
+void CoreSetUiWindow(HWND ui);
+void CoreSetHideAfterApply(bool on);
+HWND CoreGameWindow();  // the game's main window (to give it the focus back)               // receives WM_APP_REFRESH on changes
 void CoreSavePreset(const std::wstring& name, const game::Party& team);
 void CoreDeletePreset(const std::wstring& name);
 
