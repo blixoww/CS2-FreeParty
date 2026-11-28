@@ -131,7 +131,17 @@ bool PatchClotilde(const Script& live) {
   Bytes tail = Str("battle/useitem.eff");
   size_t b = Find(init, tail, a == std::string::npos ? 0 : a);
   if (a == std::string::npos || b == std::string::npos) return false;
-  Bytes load(init.begin() + a, init.begin() + b + tail.size());
+  Bytes block(init.begin() + a, init.begin() + b + tail.size());
+  // Effect loads first (instant), then pack and weapon: an attack or a character switch
+  // right after must not find the effects missing.
+  Bytes load;
+  const Bytes effOp = {0x27, 0x0A, 0xFE, 0xFF};
+  for (size_t p = Find(block, effOp); p != std::string::npos; p = Find(block, effOp, p + 1)) {
+    size_t end = p + 5;
+    while (end < block.size() && block[end] != 0) ++end;
+    load.insert(load.end(), block.begin() + p, block.begin() + end + 1);
+  }
+  load.insert(load.end(), block.begin(), block.end());
   load.push_back(0x01);  // return
   return Redirect(live, "Ani_BT1_Load", load);
 }
@@ -148,14 +158,14 @@ bool PatchAltina(const Script& live) {
   Replace(&attack, kPlay0, kPlay2);
   Replace(&attack, kVoiceClotilde, kVoiceAltina);
 
-  Bytes load = {0x24, 0x04, 0xFE, 0xFF};
+  Bytes load = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130 (first: instant)
+  Bytes eff = Str("battle/atk044.eff");
+  load.insert(load.end(), eff.begin(), eff.end());
+  const Bytes packOp = {0x24, 0x04, 0xFE, 0xFF};
+  load.insert(load.end(), packOp.begin(), packOp.end());
   Bytes pack = Str("C_NPC070_BT1");
   load.insert(load.end(), pack.begin(), pack.end());
   load.push_back(0x00);
-  const Bytes effect = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130
-  load.insert(load.end(), effect.begin(), effect.end());
-  Bytes eff = Str("battle/atk044.eff");
-  load.insert(load.end(), eff.begin(), eff.end());
   load.push_back(0x01);
   return Redirect(live, "Ani_BT1_Load", load) && Redirect(live, "AniFieldAttack", attack);
 }
@@ -184,7 +194,8 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
     Log("field attack: script of char %u %s", id, ok ? "rewritten" : "NOT rewritten (data not found)");
     if (!ok) return false;
   }
-  bool loaded = game::RunActorAni(actor, "Ani_BT1_Load");
+  // Slot 3: not interrupted by walking / switching / attacking animations (slot 0).
+  bool loaded = game::RunActorAni(actor, "Ani_BT1_Load", 3);
   Log("field attack: battle pack and effects for char %u %s", id, loaded ? "loaded" : "failed");
   return loaded;
 }

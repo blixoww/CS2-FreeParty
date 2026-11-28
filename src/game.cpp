@@ -225,7 +225,7 @@ uint16_t ControlledCharId(void** actorOut) {
   return *reinterpret_cast<uint16_t*>(actor + kActorCharId);
 }
 
-bool RunActorAni(void* actor, const char* function) {
+bool RunActorAni(void* actor, const char* function, int slot) {
   // Actor::PlayAniFunction: thiscall, 9 stack arguments (ret 0x24). Called exactly like the
   // game starts "AniFieldAttack" (0x556D5E): (slot 0, name, 0, 1, 1, 0, -1.0f, 1.0f, 0).
   constexpr uintptr_t kPlayAni = 0x501760;
@@ -233,7 +233,7 @@ bool RunActorAni(void* actor, const char* function) {
   if (!actor || memcmp(reinterpret_cast<void*>(kPlayAni), kPrologue, sizeof(kPrologue)) != 0) return false;
   using PlayAniFn = char(__fastcall*)(void* actor, void* edx, int slot, const char* name, int a3, int a4,
                                       int a5, int a6, float f7, float f8, int a9);
-  return reinterpret_cast<PlayAniFn>(kPlayAni)(actor, nullptr, 0, function, 0, 1, 1, 0, -1.0f, 1.0f, 0) != 0;
+  return reinterpret_cast<PlayAniFn>(kPlayAni)(actor, nullptr, slot, function, 0, 1, 1, 0, -1.0f, 1.0f, 0) != 0;
 }
 
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {

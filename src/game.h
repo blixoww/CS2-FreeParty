@@ -85,7 +85,7 @@ uint16_t ControlledCharId(void** actorOut);
 
 // Runs an animation-script function (e.g. "Ani_BT1_Load") on a field actor, slot 0, the
 // way the game starts "AniFieldAttack" (0x501760). Main thread only.
-bool RunActorAni(void* actor, const char* function);
+bool RunActorAni(void* actor, const char* function, int slot = 0);
 
 // Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
