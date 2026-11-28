@@ -171,6 +171,10 @@ bool PatchAltina(const Script& live) {
     return false;
   }
   Bytes appear(win.begin() + a, win.begin() + b + 14);  // ... 28 3C 47 00 FD FF int int
+  // Drop "2E 47 00 + 4 floats" (fixed position (0,0,-1)): on the field it put the mecha at
+  // the map origin after the first attack. TickMecha keeps it on Altina instead.
+  size_t pos = Find(appear, {0x2E, 0x47, 0x00});
+  if (pos != std::string::npos && pos + 19 <= appear.size()) appear.erase(appear.begin() + pos, appear.begin() + pos + 19);
   // Mecha: appear (victory-pose sequence), attack (her battle helper AniBtlAttack_Sub), then
   // Altina's battle pose "2". Hidden again at the end.
   Bytes seq = appear;
@@ -246,7 +250,16 @@ int FunctionIndex(const void* scriptBase, const char* name) {
   return FindFunction(s, name);
 }
 
-void TickMecha(void* altina) { PrepareMecha(altina); }
+void TickMecha(void* altina) {
+  PrepareMecha(altina);
+  // While hidden, the mecha follows Altina (position +0xDC, rotation +0xEC): when she
+  // attacks it appears where she is.
+  uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
+  auto* mecha = static_cast<uint8_t*>(childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr);
+  if (!mecha || !(*reinterpret_cast<uint32_t*>(mecha + 0x3D4) & 0x80)) return;
+  memcpy(mecha + 0xDC, static_cast<uint8_t*>(altina) + 0xDC, 12);
+  memcpy(mecha + 0xEC, static_cast<uint8_t*>(altina) + 0xEC, 12);
+}
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
   if (id != 19 && id != 22) return false;
