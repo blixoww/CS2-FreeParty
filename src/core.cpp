@@ -4,6 +4,7 @@
 #include <mutex>
 
 #include "characters.h"
+#include "hook.h"
 #include "log.h"
 #include "ui.h"
 
@@ -68,6 +69,7 @@ void WriteMine() {
   g_lastWritten = game::ReadParty();
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = true;
+  hook::RefreshFieldActors();  // new members get their 3D actor now, no zone change needed
   Log("wrote player party: %ls | reserve: %ls", TeamToString(g_lastWritten).c_str(),
       TeamToString(game::ReadReserve()).c_str());
 }
@@ -78,6 +80,7 @@ bool WriteGame() {
   g_lastWritten = game::ReadParty();
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = false;
+  hook::RefreshFieldActors();
   Log("restored game party: %ls | reserve: %ls", IdsToString(g_snap.gameParty).c_str(),
       IdsToString(g_gameReserve).c_str());
   return true;
@@ -96,6 +99,17 @@ void RememberGameParty(const game::Party& party, const game::Party& reserve) {
 void Tick() {
   std::lock_guard<std::mutex> lock(g_mu);
   if (!g_snap.versionOk || !game::Ready()) return;
+
+  // Characters kept loaded on every map: everyone playable (option), the story's party and
+  // the player's formation. Read by the actor hook, on this same thread.
+  {
+    game::Party preload;
+    if (g_cfg.preloadAll)
+      for (const auto& c : kChars) preload.push_back(c.id);
+    for (auto id : g_snap.gameParty) preload.push_back(id);
+    for (auto id : g_cfg.team) preload.push_back(id);
+    hook::SetPreload(preload);
+  }
 
   const game::Party cur = game::ReadParty();
   g_snap.altMode = game::AltPartyActive();
@@ -181,6 +195,7 @@ void Tick() {
         if (p.empty()) p = {0};  // Rean alone is always valid
         game::WriteParty(p, game::ReserveOf(p), false);
         g_lastWritten = g_lastSeen = game::ReadParty();
+        hook::RefreshFieldActors();
         g_snap.mineActive = false;
         g_snap.message = L"Réparé : équipe actuelle remise en ordre, priorité au jeu.";
       }
@@ -269,9 +284,13 @@ DWORD WINAPI BootThread(LPVOID) {
     g_snap.versionOk = ok;
     if (!ok) g_snap.message = L"Version du jeu non reconnue : le mod est désactivé.";
   }
-  if (ok)
+  if (ok) {
     Log("game version OK");
-  else
+    bool hooked = hook::InstallPartyActorHook();
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_snap.actorHook = hooked;
+  }
+  if (!ok)
     Log("game version NOT recognised (%s): mod disabled", why.c_str());
   UiStart(g_cfg.hotkey);
   if (!ok) return 0;

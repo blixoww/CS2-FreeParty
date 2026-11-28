@@ -93,7 +93,7 @@ void Refresh() {
   // Story members missing from the party in memory: scenes that use them can fail
   // ("Specified character does not exist").
   game::Party absent;
-  if (s.mineActive && !s.protectStory)
+  if (s.mineActive && !s.protectStory && !s.actorHook)
     for (auto id : s.gameParty)
       if (std::find(s.current.begin(), s.current.end(), id) == s.current.end()) absent.push_back(id);
   std::wstring msg = s.message;

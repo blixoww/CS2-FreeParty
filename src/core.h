@@ -15,7 +15,8 @@ struct Snapshot {
   bool altMode = false;    // special story mode: the mod stays passive
   bool mineActive = false;  // the party in memory is the one the mod wrote
   bool priorityMine = false;
-  bool protectStory = true;
+  bool protectStory = false;
+  bool actorHook = false;  // all characters are kept loaded on the map
   game::Party kept;        // story members the mod kept in the party (protection)
   bool fieldStale = false; // active members not on the current map yet: change zone
   bool safeMode = false;   // previous session crashed: nothing automatic until the player acts

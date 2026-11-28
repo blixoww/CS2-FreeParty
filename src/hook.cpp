@@ -1,0 +1,77 @@
+#include "hook.h"
+
+#include <windows.h>
+
+#include <psapi.h>
+
+#include <cstring>
+
+#include "log.h"
+
+namespace hook {
+namespace {
+
+// Field::SyncPartyActors(), thiscall, no stack argument. Prologue:
+//   55          push ebp
+//   8B EC       mov ebp, esp
+//   6A FF       push -1          <- 5 bytes, replaced by a jmp to SyncHook
+constexpr uintptr_t kSyncPartyActors = 0x553830;
+const uint8_t kPrologue[5] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
+
+// thiscall (this in ecx, callee cleans no stack arg) == fastcall with a dummy edx.
+using SyncFn = void(__fastcall*)(void* field, void* edx);
+SyncFn g_original = nullptr;  // trampoline: the 5 original bytes, then jmp back
+bool g_installed = false;
+game::Party g_preload;  // main thread only
+
+void __fastcall SyncHook(void* field, void* edx) {
+  game::WithPartyExtended(g_preload, [&] { g_original(field, edx); });
+  PROCESS_MEMORY_COUNTERS pmc = {sizeof(pmc)};
+  K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
+  Log("actor sync: %u characters kept loaded, game memory %u MB", static_cast<unsigned>(g_preload.size()),
+      static_cast<unsigned>(pmc.PagefileUsage >> 20));
+}
+
+}  // namespace
+
+bool InstallPartyActorHook() {
+  auto* target = reinterpret_cast<uint8_t*>(kSyncPartyActors);
+  if (g_installed) return true;
+  if (memcmp(target, kPrologue, sizeof(kPrologue)) != 0) {
+    Log("actor hook: unexpected bytes at 0x%08X, not installed", static_cast<unsigned>(kSyncPartyActors));
+    return false;
+  }
+  auto* tramp = static_cast<uint8_t*>(
+      VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+  if (!tramp) return false;
+  memcpy(tramp, target, 5);
+  tramp[5] = 0xE9;  // jmp target+5
+  *reinterpret_cast<int32_t*>(tramp + 6) = static_cast<int32_t>((target + 5) - (tramp + 10));
+  FlushInstructionCache(GetCurrentProcess(), tramp, 16);
+  g_original = reinterpret_cast<SyncFn>(tramp);
+
+  DWORD old;
+  if (!VirtualProtect(target, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  uint8_t patch[5] = {0xE9};
+  *reinterpret_cast<int32_t*>(patch + 1) =
+      static_cast<int32_t>(reinterpret_cast<uint8_t*>(&SyncHook) - (target + 5));
+  memcpy(target, patch, 5);
+  VirtualProtect(target, 5, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), target, 5);
+  g_installed = true;
+  Log("actor hook installed at 0x%08X", static_cast<unsigned>(kSyncPartyActors));
+  return true;
+}
+
+void SetPreload(const game::Party& ids) { g_preload = ids; }
+
+bool RefreshFieldActors() {
+  if (!g_installed || !game::Ready()) return false;
+  void* field = game::FieldObject();
+  if (!field) return false;
+  // Through the patched entry, so the preload list applies too.
+  reinterpret_cast<SyncFn>(kSyncPartyActors)(field, nullptr);
+  return true;
+}
+
+}  // namespace hook

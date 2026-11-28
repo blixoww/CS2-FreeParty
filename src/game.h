@@ -3,6 +3,7 @@
 // Every function here must run on the game's main thread (see core.cpp).
 // Addresses and layouts are documented in docs/NOTES-RE.md.
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,14 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame);
 // created when a map loads. Returns how many of the active members (first 4) have no actor
 // on the current map, or -1 if there is no field right now (battle, menu, loading...).
 int MissingFieldActors(const Party& party);
+
+// The field ("map") object, or null when there is none / it is not readable.
+void* FieldObject();
+
+// Runs `fn` while the party array temporarily also contains `extras` (appended, max 30
+// members in total), then puts the exact previous array back. Used around the game's
+// actor sync so that extra characters get a 3D actor. No-op extension if no save is loaded.
+void WithPartyExtended(const Party& extras, const std::function<void()>& fn);
 
 struct Kit {
   uint16_t weapon, armor, boots, masterQuartz;

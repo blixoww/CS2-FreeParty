@@ -196,6 +196,36 @@ bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
   return true;
 }
 
+void* FieldObject() {
+  uint8_t* obj = Obj();
+  if (!obj) return nullptr;
+  uint8_t* field = *reinterpret_cast<uint8_t**>(obj + kOffField);
+  return Readable(field + kFieldActorCount, 8) ? field : nullptr;
+}
+
+void WithPartyExtended(const Party& extras, const std::function<void()>& fn) {
+  static uint16_t buf[32];
+  uint8_t* obj = Obj();
+  if (!obj) return fn();
+  auto* arr = reinterpret_cast<DynArrayU16*>(obj + kOffParty);
+  const DynArrayU16 saved = *arr;
+  Party all = ReadParty();
+  if (all.empty()) return fn();  // title screen / no save: nothing to extend
+  const size_t before = all.size();
+  for (auto id : extras) {
+    if (id >= kMaxCharId || all.size() >= 30) continue;
+    bool dup = false;
+    for (auto a : all) dup |= a == id;
+    if (!dup) all.push_back(id);
+  }
+  if (all.size() == before) return fn();
+  for (size_t i = 0; i < 32; ++i) buf[i] = i < all.size() ? all[i] : 0xFFFF;
+  arr->data = buf;
+  arr->count = static_cast<uint32_t>(all.size()) | kNotOwned;
+  fn();
+  *arr = saved;  // the sync only reads the party: the exact previous array goes back
+}
+
 int MissingFieldActors(const Party& party) {
   uint8_t* obj = Obj();
   if (!obj) return -1;

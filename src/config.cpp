@@ -110,7 +110,8 @@ Config ConfigLoad() {
   c.hotkey = ParseHotkey(Read(L"General", L"Hotkey", L"F8"));
   c.priorityMine = _wcsicmp(Read(L"General", L"Priority", L"Game").c_str(), L"Mine") == 0;
   c.giveStarterKit = Read(L"General", L"GiveStarterKit", L"1") != L"0";
-  c.protectStory = Read(L"General", L"ProtectStory", L"1") != L"0";
+  c.protectStory = Read(L"General", L"ProtectStory", L"0") != L"0";
+  c.preloadAll = Read(L"General", L"PreloadAll", L"1") != L"0";
   c.team = TeamFromString(Read(L"General", L"Team"));
 
   // Presets: every section named "Preset.<name>".
@@ -140,6 +141,7 @@ void ConfigSaveGeneral(const Config& c) {
   Write(L"General", L"Priority", c.priorityMine ? L"Mine" : L"Game");
   Write(L"General", L"GiveStarterKit", c.giveStarterKit ? L"1" : L"0");
   Write(L"General", L"ProtectStory", c.protectStory ? L"1" : L"0");
+  Write(L"General", L"PreloadAll", c.preloadAll ? L"1" : L"0");
   Write(L"General", L"Team", TeamToString(c.team));
 }
 

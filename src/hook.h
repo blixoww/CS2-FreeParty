@@ -1,0 +1,21 @@
+#pragma once
+// Hook on the game's "create the party's 3D actors on the map" routine (0x553830).
+// Each time the game runs it (map load, party menus, scripts) it sees the party extended
+// with a preload list, so every playable character always has an actor on the map:
+// story scenes find the characters they expect, and the field character switch finds
+// the player's members. The real party is restored right after.
+#include "game.h"
+
+namespace hook {
+
+// Patches the game code. False (and nothing patched) if the bytes are not the expected ones.
+bool InstallPartyActorHook();
+
+// Characters to keep loaded on every map. Main thread only.
+void SetPreload(const game::Party& ids);
+
+// Runs the game's actor sync now (main thread only), e.g. right after the party changed.
+// Returns false when there is no field (title screen, loading...).
+bool RefreshFieldActors();
+
+}  // namespace hook
