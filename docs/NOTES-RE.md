@@ -1,4 +1,4 @@
-# Notes de rétro-ingénierie — ed8_2_PC_US.exe
+# Notes de rétro-ingénierie - ed8_2_PC_US.exe
 
 Exécutable Steam, md5 `a970b1eeabfde716156db0dab17d7ef3`, 32 bits, **sans ASLR**
 (`DllCharacteristics = 0x8100`) : les adresses sont fixes. `Sen2Launcher.exe` lance
@@ -51,9 +51,9 @@ Personnages (`t_name.tbl`) : 0 Rean, 1 Alisa, 2 Elliot, 3 Laura, 4 Machias, 5 Em
 7 Fie, 8 Gaius, 9 Millium, 11 Sara, 12 Angelica, 13 Towa, 14 Sharon, 15 Claire, 16 Toval,
 17 Elise, 18 Alfin, 19 Clotilde, 20 Lloyd, 21 Rixia, 22 Altina, 23 Crow.
 
-Objets (`t_item.tbl`) : armes par personnage dans les catégories `0x8C`–`0xA3` (le champ
+Objets (`t_item.tbl`) : armes par personnage dans les catégories `0x8C`-`0xA3` (le champ
 « personnage » de l'objet = id ci-dessus), armures `0xBE` (400 = Reinforced Vest), chaussures
-`0xBF` (550 = Reinforced Boots), master quartz `0xC9` (3200–3230 ; 3240–3244 = variantes
+`0xBF` (550 = Reinforced Boots), master quartz `0xC9` (3200-3230 ; 3240-3244 = variantes
 d'événement).
 
 ## Observations en jeu

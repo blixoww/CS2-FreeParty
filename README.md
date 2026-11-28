@@ -168,5 +168,7 @@ Le jeu charge `XINPUT9_1_0.dll` depuis son dossier avant celui de Windows : la D
 transmet les appels XInput à la vraie DLL système et démarre le mod. Toutes les lectures et
 écritures de la mémoire du jeu se font sur le fil principal du jeu (via sa fenêtre), jamais en
 parallèle. Détails techniques et adresses : [docs/NOTES-RE.md](docs/NOTES-RE.md).
+Comment les attaques de terrain de Clotilde, Altina et Crow ont été reconstruites (impasses,
+mécanique du moteur, reproduction de l'impact) : [docs/ATTAQUES-DE-TERRAIN.md](docs/ATTAQUES-DE-TERRAIN.md).
 
 Version supportée : `ed8_2_PC_US.exe` Steam, md5 `a970b1eeabfde716156db0dab17d7ef3`.
