@@ -260,6 +260,35 @@ bool CallActorNoArg(uintptr_t fn, void* actor) {
 bool ShowActor(void* actor) { return CallActorNoArg(0x4FDDE0, actor); }
 bool HideActor(void* actor) { return CallActorNoArg(0x4FDC80, actor); }
 
+float EnsureFieldAttackReach(uint16_t id) {
+  constexpr size_t kRec = 0x28;
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108318);
+  if (!table || !Readable(table + 0x28, 8)) return -1.0f;
+  auto* count = reinterpret_cast<uint32_t*>(table + 0x28);
+  auto** data = reinterpret_cast<uint8_t**>(table + 0x2C);
+  const uint32_t n = *count & 0x7FFFFFFF;
+  if (!n || n > 512 || !*data || !Readable(*data, n * kRec)) return -1.0f;
+  const uint8_t* source = *data;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint8_t* r = *data + i * kRec;
+    const uint16_t rid = *reinterpret_cast<const uint16_t*>(r);
+    if (rid == id) return *reinterpret_cast<const float*>(r + 8);
+    if (rid == 19) source = r;
+  }
+  // New array (never freed; the high bit of the count tells the game it does not own it).
+  auto* grown = static_cast<uint8_t*>(VirtualAlloc(nullptr, (n + 1) * kRec, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!grown) return -1.0f;
+  memcpy(grown, *data, n * kRec);
+  memcpy(grown + n * kRec, source, kRec);
+  *reinterpret_cast<uint16_t*>(grown + n * kRec) = id;
+  *data = grown;
+  *count = (n + 1) | 0x80000000;
+  const float reach = *reinterpret_cast<const float*>(grown + n * kRec + 8);
+  Log("field attack: char %u had no reach record, copied char %u's (reach %.2f)", id,
+      *reinterpret_cast<const uint16_t*>(source), reach);
+  return reach;
+}
+
 bool RunActorAni(void* actor, const char* function, int slot) {
   // Actor::PlayAniFunction: thiscall, 9 stack arguments (ret 0x24). Called exactly like the
   // game starts "AniFieldAttack" (0x556D5E): (slot 0, name, 0, 1, 1, 0, -1.0f, 1.0f, 0).

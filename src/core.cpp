@@ -243,6 +243,27 @@ void Tick() {
     }
     if (id == 22 && actor == s_doneFor) anipatch::TickMecha(actor);
     else anipatch::HideMechaIfShown();
+
+    // Field-attack reach, and what each field attack actually targeted (diagnostic).
+    static uint16_t s_reachFor = 0xFFFF;
+    if (actor && id != s_reachFor) {
+      float reach = game::EnsureFieldAttackReach(id);
+      if (reach >= 0.0f) {
+        s_reachFor = id;
+        Log("field attack: reach of char %u = %.2f", id, reach);
+      }
+    }
+    static uint16_t s_lastState = 0;
+    if (actor) {
+      uint16_t state = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(actor) + 0x998);
+      if (state == 0x66 && s_lastState != 0x66) {
+        auto* field = static_cast<uint8_t*>(game::FieldObject());
+        auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
+        Log("field attack by char %u: target %s", id,
+            target ? ("chr " + std::to_string(*reinterpret_cast<uint16_t*>(target + 0x3C4))).c_str() : "none");
+      }
+      s_lastState = state;
+    }
   }
 
   // Heartbeat: proves in the log that this loop keeps running.

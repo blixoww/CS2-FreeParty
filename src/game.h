@@ -103,6 +103,13 @@ bool HideActor(void* actor);
 bool RunActorAni(void* actor, const char* function, int slot = 0);
 
 // Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
+// Field-attack reach ([game + 0x108318]: 0x28-byte records keyed by character id, reach at
+// +8). When the player attacks on the field, the game picks the nearest monster in front of
+// them within that reach (0x556C40); a character with no record never hits anything. Adds a
+// copy of Clotilde's record (or the first one) for `id` if it has none. Returns the reach, or
+// a negative value if the table is not there. Main thread only.
+float EnsureFieldAttackReach(uint16_t id);
+
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
 }  // namespace game

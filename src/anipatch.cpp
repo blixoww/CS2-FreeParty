@@ -219,10 +219,13 @@ bool PatchCrow(const Script& live) {
   if (p == std::string::npos || v == std::string::npos || p + 8 > battle.size() || v + 8 > battle.size() ||
       Find(attack, kPlay0) == std::string::npos || Find(attack, kVoiceClotilde) == std::string::npos)
     return false;
-  // His battle attack plays animation "2" with a "2" first parameter; on the field the other
-  // characters all use "6" (Altina's pose included): use the same form, animation "2".
+  // The clip itself is played by "22 FE FF <clip name>": Clotilde's FIELD_ATTACK does not
+  // exist for Crow, his battle clip BTL_ATTACK (BT1 pack, loaded by Ani_BT1_Load) does.
   Bytes voice(battle.begin() + v + 4, battle.begin() + v + 8);
-  Replace(&attack, kPlay0, kPlay2);
+  const Bytes fieldClip = {0x22, 0xFE, 0xFF, 'F', 'I', 'E', 'L', 'D', '_', 'A', 'T', 'T', 'A', 'C', 'K', 0x00};
+  const Bytes battleClip = {0x22, 0xFE, 0xFF, 'B', 'T', 'L', '_', 'A', 'T', 'T', 'A', 'C', 'K', 0x00};
+  if (Find(attack, fieldClip) == std::string::npos) return false;
+  Replace(&attack, fieldClip, battleClip);
   Replace(&attack, kVoiceClotilde, voice);
 
   // Battle-only block of his Init: from the weapon attach (or the pack load) to useitem.eff.
@@ -320,14 +323,24 @@ void TickMecha(void* altina) {
 
   // One unit behind Altina, facing like her, as in battle. Yaw = rotation.y in radians, measured
   // in game: forward = (sin yaw, 0, cos yaw).
+  // The facing the model is drawn with is +0xD0C (and +0xD2C), not only +0xEC: the game's own
+  // attached-actor field attack (0x540220) writes all three, and faces the target it picked
+  // (field + 0x615C) when there is one. Same here.
   auto placeBehind = [&] {
     const auto* a = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xDC);
-    const auto* r = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xEC);
+    float r[3];
+    memcpy(r, static_cast<uint8_t*>(altina) + 0xD0C, sizeof(r));
+    auto* field = static_cast<uint8_t*>(game::FieldObject());
+    auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
+    if (target && !IsBadReadPtr(target + 0xDC, 12)) {
+      const auto* t = reinterpret_cast<const float*>(target + 0xDC);
+      r[1] = atan2f(t[0] - a[0], t[2] - a[2]);
+    }
     auto* m = reinterpret_cast<float*>(mecha + 0xDC);
     m[0] = a[0] - sinf(r[1]);
     m[1] = a[1];
     m[2] = a[2] - cosf(r[1]);
-    memcpy(mecha + 0xEC, r, 12);
+    for (int off : {0xEC, 0xD0C, 0xD2C}) memcpy(mecha + off, r, sizeof(r));
   };
   if (*flags & 0x80) {
     s_visibleSince = 0;
