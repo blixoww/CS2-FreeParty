@@ -148,14 +148,18 @@ bool PatchClotilde(const Script& live) {
 
 // Altina: no field attack animation at all. Ani_BT1_Load also loads her attack effect into
 // slot 130, and AniFieldAttack becomes Clotilde's (complete) one with Altina's battle
-// attack animation "2" and her voices. Her mecha is not shown yet.
+// attack animation "2" and her voices, plus the mecha's field attack (see PrepareMecha).
 bool PatchAltina(const Script& live) {
   Bytes disk;
   Script s;
   if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc016.dat", &disk, &s)) return false;
   Bytes attack = Body(s, "AniFieldAttack");
   if (Find(attack, kPlay0) == std::string::npos || Find(attack, kVoiceClotilde) == std::string::npos) return false;
-  Replace(&attack, kPlay0, kPlay2);
+  // 28 1A: the engine's "attached object field attack" (0x540220): shows the mecha in front
+  // of Altina and plays the mecha's own AniFieldAttack. Then Altina's battle pose "2".
+  Bytes mechaThenPose = {0x28, 0x1A};
+  mechaThenPose.insert(mechaThenPose.end(), kPlay2.begin(), kPlay2.end());
+  Replace(&attack, kPlay0, mechaThenPose);
   Replace(&attack, kVoiceClotilde, kVoiceAltina);
 
   Bytes load = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130 (first: instant)
@@ -176,6 +180,28 @@ bool AlreadyPatched(const Script& live) {
   return i >= 0 && *Entry(live, i) >= 0x200000;
 }
 
+}  // namespace
+
+namespace {
+// Altina's mecha (C_NPC079, attached through actor + 0x984) is created on the field as an
+// empty shell: no animation script. Give it its script and its battle pack.
+bool PrepareMecha(void* altina) {
+  uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
+  void* mecha = childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr;
+  if (!mecha) {
+    Log("mecha: no attached actor found for Altina (field attack without mecha)");
+    return true;  // nothing to retry
+  }
+  auto* slot0 = static_cast<uint8_t*>(mecha) + 0x4B8;
+  if (*reinterpret_cast<void**>(slot0 + 0x64) == nullptr) {
+    game::LoadActorAniScript(mecha, "npc079");
+    Log("mecha: animation script %s", *reinterpret_cast<void**>(slot0 + 0x64) ? "loaded" : "NOT loaded");
+  }
+  if (*reinterpret_cast<void**>(slot0 + 0x64) == nullptr) return false;
+  bool ok = game::RunActorAni(mecha, "Ani_BT1_Load", 3);
+  Log("mecha: battle pack %s", ok ? "loaded" : "failed");
+  return true;
+}
 }  // namespace
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
@@ -200,6 +226,7 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
   // Slot 3: not interrupted by walking / switching / attacking animations (slot 0).
   bool loaded = game::RunActorAni(actor, "Ani_BT1_Load", 3);
   Log("field attack: battle pack and effects for char %u %s", id, loaded ? "loaded" : "failed");
+  if (loaded && id == 22 && !PrepareMecha(actor)) return false;  // retried until the mecha is ready
   return loaded;
 }
 

@@ -83,6 +83,13 @@ bool FixAttackRangeIfZero(uint16_t id, uint8_t range, uint8_t area);
 // Character id of the actor the player controls on the field, 0xFFFF if none.
 uint16_t ControlledCharId(void** actorOut);
 
+// Field actor of character / object `id` (e.g. 71 = Altina's mecha), or null.
+void* FindFieldActor(uint16_t id);
+
+// Loads data/scripts/ani/dat_us/<name>.dat into `actor` (0x5009A0, what the game does right
+// after creating a party member's actor). Main thread only.
+bool LoadActorAniScript(void* actor, const char* name);
+
 // Runs an animation-script function (e.g. "Ani_BT1_Load") on a field actor, slot 0, the
 // way the game starts "AniFieldAttack" (0x501760). Main thread only.
 bool RunActorAni(void* actor, const char* function, int slot = 0);

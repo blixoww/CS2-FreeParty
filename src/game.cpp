@@ -225,6 +225,27 @@ uint16_t ControlledCharId(void** actorOut) {
   return *reinterpret_cast<uint16_t*>(actor + kActorCharId);
 }
 
+void* FindFieldActor(uint16_t id) {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  if (!field) return nullptr;
+  uint32_t n = *reinterpret_cast<uint16_t*>(field + kFieldActorCount);
+  auto** actors = *reinterpret_cast<uint8_t***>(field + kFieldActorList);
+  if (n > 0x90 || !Readable(actors, n * sizeof(void*))) return nullptr;
+  for (uint32_t i = 0; i < n; ++i)
+    if (Readable(actors[i] + kActorCharId, 2) && *reinterpret_cast<uint16_t*>(actors[i] + kActorCharId) == id)
+      return actors[i];
+  return nullptr;
+}
+
+bool LoadActorAniScript(void* actor, const char* name) {
+  constexpr uintptr_t kLoadAni = 0x5009A0;  // thiscall(actor, const char* name, int), ret 8
+  static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x48, 0xA1, 0x30, 0x06, 0x9F};
+  if (!actor || memcmp(reinterpret_cast<void*>(kLoadAni), kPrologue, sizeof(kPrologue)) != 0) return false;
+  using LoadAniFn = void(__fastcall*)(void* actor, void* edx, const char* name, int flag);
+  reinterpret_cast<LoadAniFn>(kLoadAni)(actor, nullptr, name, 0);
+  return true;
+}
+
 bool RunActorAni(void* actor, const char* function, int slot) {
   // Actor::PlayAniFunction: thiscall, 9 stack arguments (ret 0x24). Called exactly like the
   // game starts "AniFieldAttack" (0x556D5E): (slot 0, name, 0, 1, 1, 0, -1.0f, 1.0f, 0).
