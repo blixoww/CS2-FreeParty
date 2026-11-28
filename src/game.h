@@ -73,8 +73,8 @@ bool FixAttackRangeIfZero(uint16_t id, uint8_t range, uint8_t area);
 // Character id of the actor the player controls on the field, 0xFFFF if none.
 uint16_t ControlledCharId(void** actorOut);
 
-// Runs an animation-script function (e.g. "Ani_BT1_Load") on a field actor, slot 0
-// (0x5007E0, the call the game uses for "AniFieldAttack"). Main thread only.
+// Runs an animation-script function (e.g. "Ani_BT1_Load") on a field actor, slot 0, the
+// way the game starts "AniFieldAttack" (0x501760). Main thread only.
 bool RunActorAni(void* actor, const char* function);
 
 // Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.

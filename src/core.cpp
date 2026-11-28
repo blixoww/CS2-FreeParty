@@ -229,7 +229,7 @@ void Tick() {
 
   // Leaders without field animations (Altina, Clotilde): load their battle animation pack
   // once per actor, so their field attack has something to play.
-  if (g_cfg.fieldAttackFix && g_snap.inGame) {
+  if (g_snap.inGame) {
     static void* s_loadedFor = nullptr;
     void* actor = nullptr;
     uint16_t id = game::ControlledCharId(&actor);

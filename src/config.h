@@ -15,7 +15,6 @@ struct Config {
   // party; preloadAll adds every playable character (heavy: lag, late textures).
   bool preloadAll = false;
   bool copyReanStats = true;    // first appearance of a never-playable character: Rean's stats
-  bool fieldAttackFix = false;  // experimental, fails today (Ani_BT1_Load refused on the field)
   game::Party statsCopied;    // characters already given Rean's stats (done only once)
   game::Party team;                                // the player's current selection
   std::map<std::wstring, game::Party> presets;     // name -> team
