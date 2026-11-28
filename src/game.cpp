@@ -24,6 +24,12 @@ constexpr uint32_t kOffEquip = 0x183804;  // per char: 8 x u16 (weapon, armor, b
 constexpr uint32_t kEquipStride = 0x10;
 constexpr uint32_t kOffOrb = 0x1846A4;  // per char: 9 x u16 (master quartz + 8 quartz)
 constexpr uint32_t kOrbStride = 0x12;
+// Field ("map") object: actors created at map load (see save code at 0x56F575).
+constexpr uint32_t kOffField = 0x9C8;          // pointer in the game object
+constexpr uint32_t kFieldActorCount = 0xA90;   // u16
+constexpr uint32_t kFieldActorList = 0xA94;    // actor* array
+constexpr uint32_t kActorCharId = 0x3C4;       // u16 character id in an actor
+
 constexpr uint16_t kEmptySlot = 9999;
 constexpr uint16_t kMaxCharId = 40;
 
@@ -161,6 +167,25 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
   if (!Consistent(p, r)) r = ReserveOf(p);
   WriteArray(kOffParty, g_partyBuf, p);
   WriteArray(kOffReserve, g_reserveBuf, r);
+}
+
+int MissingFieldActors(const Party& party) {
+  uint8_t* obj = Obj();
+  if (!obj) return -1;
+  uint8_t* field = *reinterpret_cast<uint8_t**>(obj + kOffField);
+  if (!Readable(field + kFieldActorCount, 8)) return -1;
+  uint32_t n = *reinterpret_cast<uint16_t*>(field + kFieldActorCount);
+  auto** actors = *reinterpret_cast<uint8_t***>(field + kFieldActorList);
+  if (n == 0 || n > 0x90 || !Readable(actors, n * sizeof(void*))) return -1;
+  int missing = 0;
+  for (size_t i = 0; i < party.size() && i < 4; ++i) {
+    bool found = false;
+    for (uint32_t a = 0; a < n && !found; ++a)
+      found = Readable(actors[a] + kActorCharId, 2) &&
+              *reinterpret_cast<uint16_t*>(actors[a] + kActorCharId) == party[i];
+    missing += !found;
+  }
+  return missing;
 }
 
 bool GiveKitIfUnequipped(uint16_t id, const Kit& kit) {

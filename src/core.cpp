@@ -172,6 +172,13 @@ void Tick() {
 
   g_snap.current = game::ReadParty();
   g_snap.team = g_cfg.team;
+  // Field check: keep the last answer while there is no field (battle, menus, loading).
+  int missing = g_snap.inGame ? game::MissingFieldActors(g_snap.current) : 0;
+  bool stale = missing < 0 ? g_snap.fieldStale : missing > 0;
+  if (stale != g_snap.fieldStale) {
+    g_snap.fieldStale = stale;
+    changed = true;
+  }
   if (changed) NotifyUi();
 }
 

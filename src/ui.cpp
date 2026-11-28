@@ -87,7 +87,20 @@ void Refresh() {
   if (s.safeMode) cur += L"   [MODE SÛR]";
   SetText(g_lblCurrent, cur);
   SetText(g_lblGame, L"Prévue par le jeu : " + OrNone(s.gameParty));
-  SetText(g_lblMsg, s.message);
+
+  // Story members missing from the party in memory: scenes that use them can fail
+  // ("Specified character does not exist").
+  game::Party absent;
+  if (s.mineActive)
+    for (auto id : s.gameParty)
+      if (std::find(s.current.begin(), s.current.end(), id) == s.current.end()) absent.push_back(id);
+  std::wstring msg = s.message;
+  if (s.fieldStale)
+    msg = L"➜ Change de zone (porte, sortie de carte) pour que ton équipe apparaisse sur le terrain.";
+  if (!absent.empty())
+    msg += L"\n⚠ L'histoire attend " + TeamToString(absent) +
+           L" ici : une scène avec eux peut afficher une erreur. Garde-les ou reviens à la formation du jeu.";
+  SetText(g_lblMsg, msg);
 }
 
 void OnCharClicked(uint16_t id) {
@@ -223,8 +236,8 @@ void BuildControls() {
   y += 38;
   Make(L"BUTTON", L"Réparer (sécurité)", BS_PUSHBUTTON | WS_TABSTOP, 12, y, 210, 26, IDC_REPAIR);
   y += 32;
-  g_lblMsg = Make(L"STATIC", L"", 0, 12, y, W, 36);
-  y += 38;
+  g_lblMsg = Make(L"STATIC", L"", 0, 12, y, W, 72);
+  y += 74;
   Make(L"STATIC",
        (HotkeyName(g_hotkey) + L" : afficher / masquer   ·   réorganise ensuite dans le menu formation du jeu")
            .c_str(),

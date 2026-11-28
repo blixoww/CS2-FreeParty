@@ -15,6 +15,7 @@ struct Snapshot {
   bool altMode = false;    // special story mode: the mod stays passive
   bool mineActive = false;  // the party in memory is the one the mod wrote
   bool priorityMine = false;
+  bool fieldStale = false; // active members not on the current map yet: change zone
   bool safeMode = false;   // previous session crashed: nothing automatic until the player acts
   game::Party current;     // party as it is in memory right now
   game::Party gameParty;   // last party chosen by the game itself

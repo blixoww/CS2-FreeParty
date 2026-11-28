@@ -40,6 +40,11 @@ bool Consistent(const Party& party, const Party& reserve);
 // its reserve forced consistent; a party that came from the game (fromGame) is put back as-is.
 void WriteParty(const Party& party, const Party& reserve, bool fromGame);
 
+// The walking character and the members you can switch to on the field are 3D "actors"
+// created when a map loads. Returns how many of the active members (first 4) have no actor
+// on the current map, or -1 if there is no field right now (battle, menu, loading...).
+int MissingFieldActors(const Party& party);
+
 struct Kit {
   uint16_t weapon, armor, boots, masterQuartz;
 };
