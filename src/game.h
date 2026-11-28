@@ -62,6 +62,10 @@ struct Kit {
 // (i.e. they were never equipped). Returns true if something was written.
 bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
 
+// Copies Rean's level, EXP and stats (HP..MOV) onto character `id` if they are below Rean's
+// level (never lowers anyone). Returns true once handled (copied or not needed).
+bool CopyStatsFromRean(uint16_t id);
+
 // Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 

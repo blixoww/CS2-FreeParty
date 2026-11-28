@@ -18,4 +18,9 @@ void SetPreload(const game::Party& ids);
 // Returns false when there is no field (title screen, loading...).
 bool RefreshFieldActors();
 
+// Releases (game's own releaseCharacter, 0x553640) the party actors of characters not in
+// `keep`. Never touches scene actors, the controlled character or the camera targets.
+// Main thread only, call it right after the player applied a formation. Returns the count.
+int ReleaseActorsExcept(const game::Party& keep);
+
 }  // namespace hook

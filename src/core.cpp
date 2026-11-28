@@ -45,19 +45,41 @@ void NotifyUi() {
 
 game::Party BuildTeam() { return game::Sanitize(g_cfg.team); }
 
+// After the player applied a formation: free the actors nobody needs any more (formation
+// changed many times in one zone = no pile-up of models).
+void ReleaseUnneeded() {
+  if (g_cfg.preloadAll) return;
+  game::Party keep = game::ReadParty();
+  for (auto id : g_snap.gameParty) keep.push_back(id);
+  for (auto id : g_cfg.team) keep.push_back(id);
+  hook::ReleaseActorsExcept(keep);
+}
+
 void WriteMine() {
   game::Party team = BuildTeam();
   if (team.empty()) return;
-  if (g_cfg.giveStarterKit)
-    for (auto id : team) {
+  bool statsChanged = false;
+  for (auto id : team) {
+    const CharInfo* c = FindChar(id);
+    if (g_cfg.giveStarterKit) {
       game::GiveKitIfUnequipped(id, KitFor(g_cfg, id));
-      if (const CharInfo* c = FindChar(id)) game::GiveCraftsIfNone(id, c->crafts, 5);
+      if (c) game::GiveCraftsIfNone(id, c->crafts, 5);
     }
+    // Characters the game never makes playable: Rean's stats, the first time only.
+    if (g_cfg.copyReanStats && c && c->group == kGroupExperimental &&
+        std::find(g_cfg.statsCopied.begin(), g_cfg.statsCopied.end(), id) == g_cfg.statsCopied.end() &&
+        game::CopyStatsFromRean(id)) {
+      g_cfg.statsCopied.push_back(id);
+      statsChanged = true;
+    }
+  }
+  if (statsChanged) ConfigSaveGeneral(g_cfg);
   game::WriteParty(team, game::ReserveOf(team), false);
   g_lastWritten = game::ReadParty();
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = true;
   hook::RefreshFieldActors();  // new members get their 3D actor now, no zone change needed
+  ReleaseUnneeded();
   Log("wrote player party: %ls | reserve: %ls", TeamToString(g_lastWritten).c_str(),
       TeamToString(game::ReadReserve()).c_str());
 }
@@ -69,6 +91,7 @@ bool WriteGame() {
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = false;
   hook::RefreshFieldActors();
+  ReleaseUnneeded();
   Log("restored game party: %ls | reserve: %ls", IdsToString(g_snap.gameParty).c_str(),
       IdsToString(g_gameReserve).c_str());
   return true;

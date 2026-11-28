@@ -36,6 +36,13 @@ constexpr uint32_t kOffCraftsA = 0x183B04;
 constexpr uint32_t kOffCraftsB = 0x183C84;
 constexpr uint32_t kCraftsStride = 8;
 
+// Stats: per character 0x40 bytes (u16 words): [0-1] HP u32, [2-3] max HP u32, [4] EP,
+// [5] max EP, [6] CP, [7] max CP, [8] STR, [9] DEF, [10] ATS, [11] ADF, [12..15] SPD/DEX/AGL/MOV,
+// [18] level, [20-21] EXP u32. Two copies, both saved (0x56F9F0).
+constexpr uint32_t kOffStatsA = 0x180D9C;
+constexpr uint32_t kOffStatsB = 0x18199C;
+constexpr uint32_t kStatsStride = 0x40;
+
 constexpr uint16_t kEmptySlot = 9999;
 constexpr uint16_t kMaxCharId = 48;  // the save code loops over 0x30 characters
 
@@ -174,6 +181,21 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
   if (!Consistent(p, r)) r = ReserveOf(p);
   WriteArray(kOffParty, g_partyBuf, p);
   WriteArray(kOffReserve, g_reserveBuf, r);
+}
+
+bool CopyStatsFromRean(uint16_t id) {
+  if (!Ready() || id == 0 || id >= kMaxCharId) return false;
+  uint8_t* obj = Obj();
+  static const int kWords[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 21};
+  for (uint32_t block : {kOffStatsA, kOffStatsB}) {
+    auto* rean = reinterpret_cast<uint16_t*>(obj + block);
+    auto* dst = reinterpret_cast<uint16_t*>(obj + block + id * kStatsStride);
+    for (int w : kWords) dst[w] = rean[w];
+  }
+  auto* a = reinterpret_cast<uint16_t*>(obj + kOffStatsA + id * kStatsStride);
+  Log("stats copied from Rean to char %u: level %u, max HP %u", id, a[18],
+      static_cast<unsigned>(a[2] | (a[3] << 16)));
+  return true;
 }
 
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {

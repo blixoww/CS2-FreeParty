@@ -5,6 +5,7 @@
 #include <psapi.h>
 
 #include <cstring>
+#include <vector>
 
 #include "log.h"
 
@@ -64,6 +65,41 @@ bool InstallPartyActorHook() {
 }
 
 void SetPreload(const game::Party& ids) { g_preload = ids; }
+
+int ReleaseActorsExcept(const game::Party& keep) {
+  // Field::releaseCharacter(actor): thiscall, 1 stack argument.
+  constexpr uintptr_t kReleaseCharacter = 0x553640;
+  static const uint8_t kReleasePrologue[6] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x54};
+  using ReleaseFn = void(__fastcall*)(void* field, void* edx, void* actor);
+  if (!g_installed || memcmp(reinterpret_cast<void*>(kReleaseCharacter), kReleasePrologue, 6) != 0) return 0;
+  auto* field = static_cast<uint8_t*>(game::FieldObject());
+  if (!field) return 0;
+
+  const uint16_t leader = *reinterpret_cast<uint16_t*>(field + 0x6148);
+  void* player = *reinterpret_cast<void**>(field + 0xB34);
+  void* camera = *reinterpret_cast<void**>(field + 0xB38);
+
+  // Collect first: releasing changes the list.
+  std::vector<void*> victims;
+  uint32_t n = *reinterpret_cast<uint16_t*>(field + 0xA90);
+  auto** actors = *reinterpret_cast<uint8_t***>(field + 0xA94);
+  for (uint32_t i = 0; i < n && i < 0x90; ++i) {
+    uint8_t* a = actors[i];
+    if (!a || a == player || a == camera) continue;
+    if (a[0x3C8] != 1) continue;  // not created for the party (scene / NPC actor)
+    uint16_t id = *reinterpret_cast<uint16_t*>(a + 0x3C4);
+    if (id >= 48 || id == leader) continue;
+    bool needed = false;
+    for (auto k : keep) needed |= k == id;
+    if (!needed) victims.push_back(a);
+  }
+  for (void* a : victims) {
+    Log("releasing actor of char %u (no longer needed)",
+        *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(a) + 0x3C4));
+    reinterpret_cast<ReleaseFn>(kReleaseCharacter)(field, nullptr, a);
+  }
+  return static_cast<int>(victims.size());
+}
 
 bool RefreshFieldActors() {
   if (!g_installed || !game::Ready()) return false;

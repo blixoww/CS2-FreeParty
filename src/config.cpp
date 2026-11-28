@@ -111,6 +111,8 @@ Config ConfigLoad() {
   c.priorityMine = _wcsicmp(Read(L"General", L"Priority", L"Game").c_str(), L"Mine") == 0;
   c.giveStarterKit = Read(L"General", L"GiveStarterKit", L"1") != L"0";
   c.preloadAll = Read(L"General", L"PreloadAll", L"0") != L"0";
+  c.copyReanStats = Read(L"General", L"CopyReanStats", L"1") != L"0";
+  c.statsCopied = IdsFromString(Read(L"State", L"StatsFromRean"));
   c.team = TeamFromString(Read(L"General", L"Team"));
 
   // Presets: every section named "Preset.<name>".
@@ -141,6 +143,8 @@ void ConfigSaveGeneral(const Config& c) {
   Write(L"General", L"GiveStarterKit", c.giveStarterKit ? L"1" : L"0");
   WritePrivateProfileStringW(L"General", L"ProtectStory", nullptr, g_ini.c_str());  // removed option
   Write(L"General", L"PreloadAll", c.preloadAll ? L"1" : L"0");
+  Write(L"General", L"CopyReanStats", c.copyReanStats ? L"1" : L"0");
+  Write(L"State", L"StatsFromRean", IdsToString(c.statsCopied));
   Write(L"General", L"Team", TeamToString(c.team));
 }
 
