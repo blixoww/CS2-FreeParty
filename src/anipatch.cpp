@@ -335,7 +335,9 @@ void TickMecha(void* altina) {
   static uint32_t s_lastFn = 0xFFFFFFFF;
   auto* slot0 = static_cast<uint8_t*>(altina) + 0x4B8;
   uint32_t fn = *reinterpret_cast<uint32_t*>(slot0 + 0x74);
-  bool newAttack = s_visibleSince && fn != s_lastFn &&
+  // (Ignored during the first 0.4 s: the attack that just made it visible starts right after,
+  // and replaying at once cut the mecha's blow.)
+  bool newAttack = s_visibleSince && GetTickCount() - s_visibleSince > 400 && fn != s_lastFn &&
                    static_cast<int>(fn) == FunctionIndex(*reinterpret_cast<void**>(slot0 + 0x64), "AniFieldAttack");
   s_lastFn = fn;
   if (!s_visibleSince || newAttack) {
