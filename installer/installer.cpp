@@ -3,6 +3,7 @@
 // copies the embedded mod DLL next to the game's exe, and can uninstall it the same way.
 #include <windows.h>
 #include <commctrl.h>
+#include <dwmapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <tlhelp32.h>
@@ -33,8 +34,8 @@ const wchar_t kSteamAppId[] = L"748490";
 
 enum { IDC_PICK = 10, IDC_INSTALL, IDC_UNINSTALL };
 
-HWND g_wnd, g_lblPath, g_lblStatus, g_btnInstall, g_btnUninstall;
-HFONT g_font, g_big;
+HWND g_wnd, g_btnInstall, g_btnUninstall;
+
 std::wstring g_gameDir;  // folder that contains bin\Win32\ed8_2_PC_US.exe
 double g_scale = 1.0;
 
@@ -273,19 +274,48 @@ Result RunElevated(const std::wstring& args) {
   return static_cast<Result>(code);
 }
 
-// ---------------------------------------------------------------- window
+// ---------------------------------------------------------------- window (themed)
+//
+// Everything is painted by hand: dark steel background, crimson banner with the emblem,
+// gold titles, owner-drawn buttons. Texts live in globals and are drawn in WM_PAINT.
 
-void SetStatus(const std::wstring& s) { SetWindowTextW(g_lblStatus, s.c_str()); }
+const COLORREF kBg = RGB(21, 24, 31);
+const COLORREF kPanel = RGB(30, 34, 43);
+const COLORREF kCrimson = RGB(150, 20, 38);
+const COLORREF kCrimsonDark = RGB(70, 8, 18);
+const COLORREF kCrimsonHot = RGB(185, 30, 52);
+const COLORREF kGold = RGB(214, 176, 92);
+const COLORREF kGoldDark = RGB(140, 104, 40);
+const COLORREF kText = RGB(230, 232, 236);
+const COLORREF kMuted = RGB(150, 156, 168);
+const COLORREF kGreen = RGB(120, 200, 140);
+const COLORREF kErr = RGB(235, 110, 110);
+
+HFONT g_title, g_label, g_btnFont, g_small;
+HICON g_logo;
+std::wstring g_pathText, g_statusText;
+COLORREF g_statusColor = kMuted;
+
+HWND g_hover = nullptr;
+
+void Invalidate() { InvalidateRect(g_wnd, nullptr, FALSE); }
+
+void SetStatus(const std::wstring& s, COLORREF c = kMuted) {
+  g_statusText = s;
+  g_statusColor = c;
+  Invalidate();
+}
 
 void RefreshUi() {
   bool found = IsGameDir(g_gameDir);
   bool installed = found && InstalledIn(g_gameDir);
-  SetWindowTextW(g_lblPath, found ? (L"Jeu trouvé :\n" + g_gameDir).c_str()
-                                  : L"Je n'ai pas trouvé le jeu tout seul.\n"
-                                    L"Clique sur « Choisir le dossier du jeu… ».");
-  SetWindowTextW(g_btnInstall, installed ? L"Mettre à jour" : L"Installer");
+  g_pathText = found ? g_gameDir : L"Je n'ai pas trouvé le jeu tout seul : clique sur « Choisir le dossier… ».";
+  SetWindowTextW(g_btnInstall, installed ? L"METTRE À JOUR" : L"INSTALLER");
   EnableWindow(g_btnInstall, found);
   EnableWindow(g_btnUninstall, installed);
+  if (g_statusText.empty() || g_statusColor == kMuted)
+    SetStatus(!found ? L"" : installed ? L"Le mod est installé." : L"Prêt à installer.");
+  Invalidate();
 }
 
 bool WaitGameClosed() {
@@ -319,16 +349,17 @@ void OnInstall() {
     return;
   Result r = DoInstall(g_gameDir);
   if (r == kAccessDenied) r = RunElevated(L"/install \"" + g_gameDir + L"\"");
-  RefreshUi();
   if (r == kOk) {
-    SetStatus(L"C'est installé !");
+    SetStatus(L"C'est installé ! Lance le jeu, puis touche F8.", kGreen);
+    RefreshUi();
     MessageBoxW(g_wnd,
                 L"C'est installé !\n\n"
                 L"Lance le jeu comme d'habitude (depuis Steam), charge ta partie,\n"
                 L"puis appuie sur la touche F8 pour choisir ton équipe.",
                 kTitle, MB_ICONINFORMATION);
   } else {
-    SetStatus(L"L'installation n'a pas abouti.");
+    SetStatus(L"L'installation n'a pas abouti.", kErr);
+    RefreshUi();
     Explain(r);
   }
 }
@@ -344,13 +375,13 @@ void OnUninstall() {
   bool all = keep == IDNO;
   Result r = DoUninstall(g_gameDir, all);
   if (r == kAccessDenied) r = RunElevated(L"/uninstall \"" + g_gameDir + L"\"" + (all ? L" /all" : L""));
-  RefreshUi();
   if (r == kOk) {
-    SetStatus(L"Le mod est désinstallé. Le jeu est comme avant.");
+    SetStatus(L"Désinstallé. Le jeu est comme avant.", kGreen);
   } else {
-    SetStatus(L"La désinstallation n'a pas abouti.");
+    SetStatus(L"La désinstallation n'a pas abouti.", kErr);
     Explain(r);
   }
+  RefreshUi();
 }
 
 void OnPick() {
@@ -382,11 +413,137 @@ void OnPick() {
   RefreshUi();
 }
 
-HWND Make(const wchar_t* cls, const wchar_t* text, DWORD style, int x, int y, int w, int h, int id, HFONT f) {
-  HWND c = CreateWindowExW(0, cls, text, WS_CHILD | WS_VISIBLE | style, S(x), S(y), S(w), S(h), g_wnd,
-                           reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
-  SendMessageW(c, WM_SETFONT, reinterpret_cast<WPARAM>(f), TRUE);
-  return c;
+// --- painting helpers
+
+void Fill(HDC dc, int x, int y, int w, int h, COLORREF c) {
+  RECT r = {x, y, x + w, y + h};
+  HBRUSH b = CreateSolidBrush(c);
+  FillRect(dc, &r, b);
+  DeleteObject(b);
+}
+
+void GradientH(HDC dc, int x, int y, int w, int h, COLORREF a, COLORREF b) {
+  TRIVERTEX v[2] = {{x, y, static_cast<COLOR16>(GetRValue(a) << 8), static_cast<COLOR16>(GetGValue(a) << 8),
+                     static_cast<COLOR16>(GetBValue(a) << 8), 0xFF00},
+                    {x + w, y + h, static_cast<COLOR16>(GetRValue(b) << 8), static_cast<COLOR16>(GetGValue(b) << 8),
+                     static_cast<COLOR16>(GetBValue(b) << 8), 0xFF00}};
+  GRADIENT_RECT gr = {0, 1};
+  GradientFill(dc, v, 2, &gr, 1, GRADIENT_FILL_RECT_H);
+}
+
+void Frame(HDC dc, const RECT& r, COLORREF c, int width) {
+  HPEN pen = CreatePen(PS_INSIDEFRAME, width, c);
+  HGDIOBJ op = SelectObject(dc, pen), ob = SelectObject(dc, GetStockObject(NULL_BRUSH));
+  Rectangle(dc, r.left, r.top, r.right, r.bottom);
+  SelectObject(dc, op);
+  SelectObject(dc, ob);
+  DeleteObject(pen);
+}
+
+void Text(HDC dc, const std::wstring& s, RECT r, HFONT f, COLORREF c, UINT fmt) {
+  SelectObject(dc, f);
+  SetTextColor(dc, c);
+  SetBkMode(dc, TRANSPARENT);
+  DrawTextW(dc, s.c_str(), -1, &r, fmt | DT_NOPREFIX);
+}
+
+void Paint(HWND hwnd) {
+  PAINTSTRUCT ps;
+  HDC screen = BeginPaint(hwnd, &ps);
+  RECT cr;
+  GetClientRect(hwnd, &cr);
+  HDC dc = CreateCompatibleDC(screen);
+  HBITMAP bmp = CreateCompatibleBitmap(screen, cr.right, cr.bottom);
+  HGDIOBJ old = SelectObject(dc, bmp);
+
+  Fill(dc, 0, 0, cr.right, cr.bottom, kBg);
+  // Banner.
+  GradientH(dc, 0, 0, cr.right, S(118), kCrimsonDark, kCrimson);
+  Fill(dc, 0, S(118), cr.right, S(3), kGold);
+  Fill(dc, 0, S(121), cr.right, S(1), kGoldDark);
+  DrawIconEx(dc, S(20), S(13), g_logo, S(92), S(92), 0, nullptr, DI_NORMAL);
+  Text(dc, L"CS2 FREE PARTY", {S(126), S(24), cr.right - S(16), S(64)}, g_title, kGold, DT_LEFT | DT_SINGLELINE);
+  Text(dc, L"Choisis ton équipe dans Trails of Cold Steel II", {S(128), S(68), cr.right - S(16), S(94)}, g_label,
+       kText, DT_LEFT | DT_SINGLELINE);
+
+  // Game folder panel.
+  RECT panel = {S(20), S(142), cr.right - S(20), S(222)};
+  Fill(dc, panel.left, panel.top, panel.right - panel.left, panel.bottom - panel.top, kPanel);
+  Fill(dc, panel.left, panel.top, S(4), panel.bottom - panel.top, kCrimson);
+  Text(dc, L"DOSSIER DU JEU", {S(36), S(150), S(300), S(170)}, g_small, kGold, DT_LEFT | DT_SINGLELINE);
+  Text(dc, g_pathText, {S(36), S(172), cr.right - S(36), S(214)}, g_label,
+       IsGameDir(g_gameDir) ? kText : kErr, DT_LEFT | DT_WORDBREAK | DT_PATH_ELLIPSIS);
+
+  // Status and footer.
+  Text(dc, g_statusText, {S(20), S(352), cr.right - S(20), S(374)}, g_label, g_statusColor,
+       DT_CENTER | DT_SINGLELINE);
+  Fill(dc, S(20), S(388), cr.right - S(40), S(1), RGB(50, 55, 66));
+  Text(dc, L"Mod non officiel  ·  aucun fichier du jeu n'est modifié", {S(20), S(394), cr.right - S(20), S(414)},
+       g_small, kMuted, DT_CENTER | DT_SINGLELINE);
+
+  BitBlt(screen, 0, 0, cr.right, cr.bottom, dc, 0, 0, SRCCOPY);
+  SelectObject(dc, old);
+  DeleteObject(bmp);
+  DeleteDC(dc);
+  EndPaint(hwnd, &ps);
+}
+
+void DrawButton(const DRAWITEMSTRUCT* di) {
+  HDC dc = di->hDC;
+  RECT r = di->rcItem;
+  bool primary = di->CtlID == IDC_INSTALL;
+  bool disabled = di->itemState & ODS_DISABLED;
+  bool pressed = di->itemState & ODS_SELECTED;
+  bool hot = g_hover == di->hwndItem && !disabled;
+
+  COLORREF bg, border, fg;
+  if (primary) {
+    bg = disabled ? RGB(60, 40, 44) : pressed ? kCrimsonDark : hot ? kCrimsonHot : kCrimson;
+    border = disabled ? RGB(90, 80, 70) : kGold;
+    fg = disabled ? kMuted : RGB(255, 246, 225);
+  } else {
+    bg = disabled ? kBg : pressed ? RGB(24, 27, 34) : hot ? RGB(48, 54, 66) : kPanel;
+    border = disabled ? RGB(50, 55, 66) : hot ? kGold : kGoldDark;
+    fg = disabled ? RGB(90, 96, 108) : kText;
+  }
+  Fill(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, bg);
+  if (primary && !disabled) GradientH(dc, r.left, r.top, r.right - r.left, S(3), kGold, kGoldDark);
+  Frame(dc, r, border, primary ? S(2) : 1);
+  wchar_t text[64];
+  GetWindowTextW(di->hwndItem, text, 64);
+  if (pressed) OffsetRect(&r, 0, 1);
+  Text(dc, text, r, primary ? g_btnFont : g_label, fg, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  if ((di->itemState & ODS_FOCUS) && !primary) {
+    RECT f = di->rcItem;
+    InflateRect(&f, -S(4), -S(4));
+    DrawFocusRect(dc, &f);
+  }
+}
+
+// Hover tracking for the owner-drawn buttons.
+LRESULT CALLBACK ButtonProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+  if (msg == WM_MOUSEMOVE && g_hover != hwnd) {
+    HWND prev = g_hover;
+    g_hover = hwnd;
+    TRACKMOUSEEVENT tme = {sizeof(tme), TME_LEAVE, hwnd, 0};
+    TrackMouseEvent(&tme);
+    InvalidateRect(hwnd, nullptr, FALSE);
+    if (prev) InvalidateRect(prev, nullptr, FALSE);
+  } else if (msg == WM_MOUSELEAVE && g_hover == hwnd) {
+    g_hover = nullptr;
+    InvalidateRect(hwnd, nullptr, FALSE);
+  } else if (msg == WM_SETCURSOR) {
+    SetCursor(LoadCursorW(nullptr, IsWindowEnabled(hwnd) ? IDC_HAND : IDC_ARROW));
+    return TRUE;
+  }
+  return DefSubclassProc(hwnd, msg, wp, lp);
+}
+
+HWND MakeButton(const wchar_t* text, int x, int y, int w, int h, int id) {
+  HWND b = CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_OWNERDRAW, S(x), S(y), S(w),
+                           S(h), g_wnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), nullptr, nullptr);
+  SetWindowSubclass(b, ButtonProc, 1, 0);
+  return b;
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -398,14 +555,32 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case IDC_UNINSTALL: OnUninstall(); break;
       }
       return 0;
-    case WM_CTLCOLORSTATIC:
-      SetBkMode(reinterpret_cast<HDC>(wp), TRANSPARENT);
-      return reinterpret_cast<LRESULT>(GetSysColorBrush(COLOR_WINDOW));
+    case WM_DRAWITEM:
+      DrawButton(reinterpret_cast<DRAWITEMSTRUCT*>(lp));
+      return TRUE;
+    case WM_ERASEBKGND:
+      return 1;  // everything is painted in WM_PAINT (double-buffered)
+    case WM_PAINT:
+      Paint(hwnd);
+      return 0;
     case WM_DESTROY:
       PostQuitMessage(0);
       return 0;
   }
   return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+HFONT Font(const wchar_t* face, int px, int weight) {
+  return CreateFontW(-S(px), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, face);
+}
+
+void DarkTitleBar(HWND hwnd) {
+  // Windows 10/11: dark caption; Windows 11: caption tinted like the banner. Ignored elsewhere.
+  BOOL dark = TRUE;
+  DwmSetWindowAttribute(hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+  COLORREF caption = kCrimsonDark, text = kGold;
+  DwmSetWindowAttribute(hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof(caption));
+  DwmSetWindowAttribute(hwnd, 36 /* DWMWA_TEXT_COLOR */, &text, sizeof(text));
 }
 
 std::wstring ArgAfter(int argc, wchar_t** argv, int i) { return i + 1 < argc ? argv[i + 1] : L""; }
@@ -434,35 +609,37 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_STANDARD_CLASSES};
   InitCommonControlsEx(&icc);
-  HDC dc = GetDC(nullptr);
-  g_scale = GetDeviceCaps(dc, LOGPIXELSY) / 96.0;
-  ReleaseDC(nullptr, dc);
+  HDC sdc = GetDC(nullptr);
+  g_scale = GetDeviceCaps(sdc, LOGPIXELSY) / 96.0;
+  ReleaseDC(nullptr, sdc);
 
+  g_logo = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, S(92), S(92), 0));
   WNDCLASSW wc = {};
   wc.lpfnWndProc = WndProc;
   wc.hInstance = inst;
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-  wc.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+  wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(IDI_APP));
   wc.lpszClassName = L"CS2FreePartySetup";
   RegisterClassW(&wc);
 
-  g_font = CreateFontW(-S(15), 0, 0, 0, FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
-  g_big = CreateFontW(-S(22), 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
+  g_title = Font(L"Georgia", 30, FW_BOLD);
+  g_label = Font(L"Segoe UI", 15, FW_NORMAL);
+  g_btnFont = Font(L"Georgia", 20, FW_BOLD);
+  g_small = Font(L"Segoe UI Semibold", 12, FW_SEMIBOLD);
 
   DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
-  RECT r = {0, 0, S(480), S(330)};
+  RECT r = {0, 0, S(520), S(424)};
   AdjustWindowRect(&r, style, FALSE);
-  g_wnd = CreateWindowExW(0, wc.lpszClassName, kTitle, style, CW_USEDEFAULT, CW_USEDEFAULT, r.right - r.left,
-                          r.bottom - r.top, nullptr, nullptr, inst, nullptr);
+  int w = r.right - r.left, h = r.bottom - r.top;
+  RECT work;
+  SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+  g_wnd = CreateWindowExW(0, wc.lpszClassName, kTitle, style, work.left + (work.right - work.left - w) / 2,
+                          work.top + (work.bottom - work.top - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
+  DarkTitleBar(g_wnd);
 
-  Make(L"STATIC", L"CS2 Free Party", 0, 24, 18, 432, 32, 0, g_big);
-  Make(L"STATIC", L"Joue l'équipe que tu veux dans Trails of Cold Steel II.", 0, 24, 54, 432, 22, 0, g_font);
-  g_lblPath = Make(L"STATIC", L"", 0, 24, 90, 432, 60, 0, g_font);
-  Make(L"BUTTON", L"Choisir le dossier du jeu…", BS_PUSHBUTTON, 24, 154, 220, 30, IDC_PICK, g_font);
-  g_btnInstall = Make(L"BUTTON", L"Installer", BS_DEFPUSHBUTTON, 24, 204, 432, 48, IDC_INSTALL, g_big);
-  g_btnUninstall = Make(L"BUTTON", L"Désinstaller", BS_PUSHBUTTON, 24, 262, 140, 30, IDC_UNINSTALL, g_font);
-  g_lblStatus = Make(L"STATIC", L"", 0, 176, 268, 280, 40, 0, g_font);
+  MakeButton(L"Choisir le dossier…", 300, 228, 200, 32, IDC_PICK);
+  g_btnInstall = MakeButton(L"INSTALLER", 20, 276, 480, 58, IDC_INSTALL);
+  g_btnUninstall = MakeButton(L"Désinstaller", 20, 228, 150, 32, IDC_UNINSTALL);
 
   g_gameDir = DetectGame();
   RefreshUi();
