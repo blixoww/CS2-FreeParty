@@ -46,7 +46,7 @@ inline constexpr CharInfo kChars[] = {
     {20, L"Lloyd", 2215, kNoItem, kGroupExperimental, {560, 561, 562, 576}, 1, 1, false},     // Pentagon
     {21, L"Rixia", 2265, kNoItem, kGroupExperimental, {580, 581, 582, 596}, 1, 1, false},     // Bakuya
     {22, L"Altina", 2300, kNoItem, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge
-    {23, L"Crow", 2350, kNoItem, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, false},      // Ragnarok
+    {23, L"Crow", 2350, kNoItem, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok
 };
 
 inline const CharInfo* FindChar(uint16_t id) {

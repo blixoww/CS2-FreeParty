@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
@@ -198,6 +199,49 @@ bool PatchAltina(const Script& live) {
   return Redirect(live, "Ani_BT1_Load", load) && Redirect(live, "AniFieldAttack", attack);
 }
 
+// Crow: no AniFieldAttack at all. His unused test function "AniBtl_AttackTest" is renamed in
+// place (the game finds functions by name, linearly) and becomes his field attack, built on
+// Clotilde's with his battle attack animation and voices. Ani_BT1_Load = the battle-only
+// block of his Init (weapon C_EQU528, BT1 pack, effect 129); his attack effect (slot 130) is
+// already loaded on the field.
+bool PatchCrow(const Script& live) {
+  Bytes disk, crowDisk;
+  Script s, crow;
+  if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc016.dat", &disk, &s) ||
+      !LoadDiskScript("data\\scripts\\ani\\dat_us\\npc018.dat", &crowDisk, &crow))
+    return false;
+  Bytes attack = Body(s, "AniFieldAttack");
+  Bytes battle = Body(crow, "AniBtlAttack");
+  Bytes init = Body(crow, "Init");
+  // His attack animation: the first "33 03 FE FF xx 00 <n> 00" of his battle attack.
+  size_t p = Find(battle, {0x33, 0x03, 0xFE, 0xFF});
+  size_t v = Find(battle, {0x32, 0x3A, 0xFE, 0xFF});
+  if (p == std::string::npos || v == std::string::npos || p + 8 > battle.size() || v + 8 > battle.size() ||
+      Find(attack, kPlay0) == std::string::npos || Find(attack, kVoiceClotilde) == std::string::npos)
+    return false;
+  Bytes play(battle.begin() + p, battle.begin() + p + 8);
+  Bytes voice(battle.begin() + v + 4, battle.begin() + v + 8);
+  Replace(&attack, kPlay0, play);
+  Replace(&attack, kVoiceClotilde, voice);
+
+  // Battle-only block of his Init: from the weapon attach (or the pack load) to useitem.eff.
+  size_t w = Find(init, {0x26, 0x00, 'C', '_', 'E', 'Q', 'U'});
+  size_t k = Find(init, {0x24, 0x04, 0xFE, 0xFF});
+  size_t a = std::min(w, k);
+  Bytes tail = Str("battle/useitem.eff");
+  size_t b = Find(init, tail, a == std::string::npos ? 0 : a);
+  if (a == std::string::npos || b == std::string::npos) return false;
+  Bytes load(init.begin() + a, init.begin() + b + tail.size());
+  load.push_back(0x01);
+
+  // Rename the unused test function in the loaded script, then point it at the new code.
+  int i = FindFunction(live, "AniBtl_AttackTest");
+  if (i < 0 || FindFunction(live, "AniFieldAttack") >= 0) return false;
+  uint16_t no = *reinterpret_cast<const uint16_t*>(live.base + live.nameTable + 2 * i);
+  memcpy(const_cast<uint8_t*>(live.base) + no, "AniFieldAttack", 15);
+  return Redirect(live, "Ani_BT1_Load", load) && Redirect(live, "AniFieldAttack", attack);
+}
+
 // A rewritten entry points outside the file (scripts are well under 2 MB).
 bool AlreadyPatched(const Script& live) {
   int i = FindFunction(live, "Ani_BT1_Load");
@@ -305,7 +349,7 @@ void TickMecha(void* altina) {
 }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
-  if (id != 19 && id != 22) return false;
+  if (id != 19 && id != 22 && id != 23) return false;
   auto* slot0 = static_cast<uint8_t*>(actor) + 0x4B8;
   const uint8_t* base = *reinterpret_cast<const uint8_t**>(slot0 + 0x64);
   if (!base || IsBadReadPtr(base, 0x40)) {
@@ -313,13 +357,13 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
     return false;
   }
   Script live;
-  const char* expected = id == 19 ? "npc016" : "npc070";
+  const char* expected = id == 19 ? "npc016" : id == 22 ? "npc070" : "npc018";
   if (!ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), expected) != 0) {
     Log("field attack: script of char %u not recognised, left untouched", id);
     return false;
   }
   if (!AlreadyPatched(live)) {
-    bool ok = id == 19 ? PatchClotilde(live) : PatchAltina(live);
+    bool ok = id == 19 ? PatchClotilde(live) : id == 22 ? PatchAltina(live) : PatchCrow(live);
     Log("field attack: script of char %u %s", id, ok ? "rewritten" : "NOT rewritten (data not found)");
     if (!ok) return false;
   }
