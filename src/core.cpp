@@ -43,22 +43,10 @@ void NotifyUi() {
 
 // --- writes (main thread, g_mu held) ---------------------------------------------------
 
-// The player's formation, plus (protection on) the members the story expects here, placed
-// last so they land in reserve: the map then still creates them and scenes can find them.
-game::Party BuildTeam(game::Party* kept) {
-  game::Party team = game::Sanitize(g_cfg.team), required;
-  if (g_cfg.protectStory)
-    for (auto id : game::Sanitize(g_snap.gameParty))
-      if (std::find(team.begin(), team.end(), id) == team.end()) required.push_back(id);
-  size_t room = game::kMaxParty > required.size() ? game::kMaxParty - required.size() : 0;
-  if (team.size() > room) team.resize(room);
-  team.insert(team.end(), required.begin(), required.end());
-  if (kept) *kept = required;
-  return team;
-}
+game::Party BuildTeam() { return game::Sanitize(g_cfg.team); }
 
 void WriteMine() {
-  game::Party team = BuildTeam(&g_snap.kept);
+  game::Party team = BuildTeam();
   if (team.empty()) return;
   if (g_cfg.giveStarterKit)
     for (auto id : team) {
@@ -100,8 +88,8 @@ void Tick() {
   std::lock_guard<std::mutex> lock(g_mu);
   if (!g_snap.versionOk || !game::Ready()) return;
 
-  // Characters kept loaded on every map: everyone playable (option), the story's party and
-  // the player's formation. Read by the actor hook, on this same thread.
+  // Characters kept loaded on every map: the story's party (its scenes need them), the
+  // player's formation (field switch) and, as an option, everyone playable. Read by the actor hook, on this same thread.
   {
     game::Party preload;
     if (g_cfg.preloadAll)
@@ -121,7 +109,7 @@ void Tick() {
     if (!g_lastWritten.empty() && cur != g_lastWritten && g_snap.mineActive &&
         SameSet(cur, g_lastWritten)) {
       // Same members, new order: the player used the formation menu. Keep that order for
-      // the player's own picks (members kept for the story are not added to the formation).
+      // the player's own picks.
       g_lastWritten = cur;
       game::Party picks;
       for (auto id : cur)
@@ -130,7 +118,7 @@ void Tick() {
       ConfigSaveGeneral(g_cfg);
       Log("formation reordered in game: %ls", TeamToString(cur).c_str());
     } else if (cur != g_lastWritten && g_snap.inGame && !g_cfg.team.empty() &&
-               SameSet(cur, BuildTeam(nullptr)) && game::Consistent(cur, game::ReadReserve())) {
+               SameSet(cur, BuildTeam()) && game::Consistent(cur, game::ReadReserve())) {
       // A save made with the player's formation was loaded: it is still "mine", and the
       // story party remembered earlier must not be overwritten by it.
       g_lastWritten = cur;
@@ -173,7 +161,7 @@ void Tick() {
     } else if (g_snap.altMode) {
       g_snap.message = L"Mode spécial de l'histoire actif : modification impossible pour l'instant.";
     } else if (todo == Pending::ApplyMine) {
-      if (BuildTeam(nullptr).empty()) {
+      if (BuildTeam().empty()) {
         g_snap.message = L"Coche au moins un personnage.";
       } else {
         WriteMine();
@@ -328,7 +316,6 @@ void CoreStart(HMODULE, const std::wstring& iniPath) {
   if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
 
   g_snap.priorityMine = g_cfg.priorityMine;
-  g_snap.protectStory = g_cfg.protectStory;
   g_snap.team = g_cfg.team;
   g_snap.gameParty = g_cfg.lastGameParty;
   g_gameReserve = g_cfg.lastGameReserve;
@@ -408,17 +395,6 @@ void CoreRepair() {
     g_cfg.priorityMine = false;
     g_snap.priorityMine = false;
     ConfigSaveGeneral(g_cfg);
-  }
-  Kick();
-}
-
-void CoreSetProtectStory(bool on) {
-  {
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_cfg.protectStory = on;
-    g_snap.protectStory = on;
-    ConfigSaveGeneral(g_cfg);
-    if (g_snap.mineActive) g_pending = Pending::ApplyMine;
   }
   Kick();
 }

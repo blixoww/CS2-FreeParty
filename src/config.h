@@ -11,8 +11,9 @@ struct Config {
   unsigned hotkey = 0x77;     // VK_F8
   bool priorityMine = false;  // false: the game decides the party (default)
   bool giveStarterKit = true;
-  bool protectStory = false;  // keep the members the story expects (in reserve) when applying
-  bool preloadAll = true;     // every playable character gets a 3D actor on every map
+  // Characters kept loaded (3D actor) on every map: always the formation and the story's
+  // party; preloadAll adds every playable character (heavy: lag, late textures).
+  bool preloadAll = false;
   game::Party team;                                // the player's current selection
   std::map<std::wstring, game::Party> presets;     // name -> team
   std::map<unsigned short, game::Kit> kitOverrides;  // char id -> kit

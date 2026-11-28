@@ -10,6 +10,10 @@ l'équipe de ton choix, à n'importe quel chapitre et dans n'importe quel combat
   Passe la priorité sur **Ma formation** et ta formation est remise automatiquement dès que
   l'histoire change l'équipe. Modifiable à chaud, sans relancer le jeu.
 - **Revenir à la formation du jeu** à tout moment.
+- **Modèles sur la carte** : le jeu ne crée les modèles 3D que pour l'équipe, au chargement de
+  la carte. Le mod garde aussi chargés les personnages prévus par l'histoire (les scènes les
+  trouvent toujours) et ceux de ta formation (le changement de personnage sur le terrain marche
+  tout de suite, sans changer de zone).
 - **Équipement de départ** : un personnage qui n'a **jamais été équipé** (ni arme ni master
   quartz) reçoit un kit de base (son arme CS2 de départ, Reinforced Vest, Reinforced Boots et son
   master quartz). Un personnage déjà équipé **garde son build**.
@@ -94,8 +98,9 @@ du jeu pour choisir qui est actif.
 
 - **Classe VII** : Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Invités** : Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
-- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Ces personnages n'ont pas toujours
-  de stats ou de master quartz selon le moment de l'histoire.
+- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Pensés pour les combats : ils n'ont
+  pas de master quartz attitré, et certains (Clotilde, Altina) n'ont pas d'animation d'attaque
+  sur le terrain, car le jeu ne prévoit pas de les contrôler en exploration.
 
 Les kits de départ se personnalisent dans `[Kits]` du `.ini` (ids d'objets de `t_item.tbl`).
 
