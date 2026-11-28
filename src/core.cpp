@@ -273,7 +273,7 @@ void Tick() {
       s_lastState = state;
     }
     if (s_pendingTarget && static_cast<LONG>(GetTickCount() - s_hitAt) >= 0) {
-      if (id == s_pendingBy) game::StunFieldMonster(s_pendingTarget, s_pendingBy);
+      if (id == s_pendingBy) game::HitFieldMonster(s_pendingTarget, s_pendingBy);
       s_pendingTarget = nullptr;
     }
   }

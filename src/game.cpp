@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 
 #include "characters.h"
@@ -303,17 +304,18 @@ const uint8_t* ReachRecord(uint16_t id) {
 }
 }  // namespace
 
-bool StunFieldMonster(void* monster, uint16_t attackerId) {
+bool HitFieldMonster(void* monster, uint16_t attackerId) {
   auto* m = static_cast<uint8_t*>(monster);
   auto* field = static_cast<uint8_t*>(FieldObject());
   const uint8_t* rec = ReachRecord(attackerId);
   if (!m || !field || !rec || !Readable(m, 0xA10)) return false;
-  // Still on the map (the pointer may be stale) and a monster symbol.
+  // Still on the map (the pointer may be stale) and a monster symbol the game would test.
   const uint16_t mid = *reinterpret_cast<uint16_t*>(m + kActorCharId);
   if (FindFieldActor(mid) != m || m[0x3C8] != 2) return false;
-  if (*reinterpret_cast<uint32_t*>(m + 0x3D4) & 0x83) return false;  // hidden / disabled
-  auto* state = reinterpret_cast<uint16_t*>(m + 0x998);
-  if (*state == 6 || *state == 7 || *state == 8) return false;       // already hit
+  const uint32_t flags = *reinterpret_cast<uint32_t*>(m + 0x3D4);
+  const uint16_t st = *reinterpret_cast<uint16_t*>(m + 0x998);
+  if (!(flags & 4) || (flags & 1)) return false;
+  if (st != 6 && (flags & 0xA3)) return false;
   auto* player = *reinterpret_cast<uint8_t**>(field + 0xB34);
   if (!player) return false;
   const auto* p = reinterpret_cast<const float*>(player + 0xDC);
@@ -324,13 +326,66 @@ bool StunFieldMonster(void* monster, uint16_t attackerId) {
   const float limit = reach + radius + 1.0f;
   if (fabsf(q[1] - p[1]) > 2.0f || dx * dx + dz * dz > limit * limit) return false;
 
-  const uint8_t step = field[0x6158] < 2 ? field[0x6158] : 0;
-  const float stunTime = *reinterpret_cast<const float*>(rec + 0x10 + 12 * step + 4);
-  *reinterpret_cast<uint16_t*>(m + 0x99A) = 6;
+  using Thiscall0 = bool(__thiscall*)(void*);
+  using WeakTest = bool(__thiscall*)(void* monster, void* player, int);
   using SetState = void(__thiscall*)(void* actor, int state, int force);
-  reinterpret_cast<SetState>(0x501590)(m, 6, 1);
-  *reinterpret_cast<float*>(m + 0x9A8) = stunTime;
-  Log("field attack: char %u stunned monster %u (%.1f s)", attackerId, mid, stunTime);
+  const bool weak = reinterpret_cast<WeakTest>(0x500630)(m, player, 0);   // big level gap
+  const bool special = reinterpret_cast<Thiscall0>(0x5005F0)(m);
+  auto* data = *reinterpret_cast<int**>(m + 0xA00);
+  const bool boss = data && *data == 2;
+  const uint8_t step = field[0x6158] < 2 ? field[0x6158] : 0;
+  const uint8_t* chance = rec + 0x10 + 12 * step;
+
+  int state = 0;
+  float time = *reinterpret_cast<const float*>(chance + 4);
+  const char* what = "";
+  if (weak && !special && !boss) {
+    if (st == 6 && !(flags & 0x20000000)) {
+      // Already stunned and far weaker: defeated on the spot, with its rewards.
+      using Cdecl2 = void(__cdecl*)(void*, int);
+      using Remove = void(__thiscall*)(void* actor, int, int);
+      using Defeat = void(__thiscall*)(void* field, void* player, void* monster);
+      reinterpret_cast<Cdecl2>(0x6079E0)(m, 0xA2);
+      reinterpret_cast<Remove>(0x504220)(m, 0xFF, 0);
+      reinterpret_cast<Defeat>(0x54D780)(field, player, m);
+      what = "defeated";
+    } else if (st != 6) {
+      state = 6;
+      time = 3.0f;
+      what = "stunned (level gap)";
+    }
+  } else if (st != 6 && st != 8) {
+    state = (flags & 0x40000000) ? 0 : 7;
+    what = "hit";
+    if (!special && !boss) {
+      // Hit from behind: the attacker is on the far side of the monster's facing.
+      const float yaw = *reinterpret_cast<const float*>(m + 0xF0);
+      const float len = sqrtf(dx * dx + dz * dz);
+      const float dot = len > 0.001f ? (sinf(yaw) * -dx + cosf(yaw) * -dz) / len : 1.0f;
+      if (dot < 0.0f) {
+        state = 8;
+        time = 1.5f;
+        what = "stunned (from behind)";
+      } else {
+        state = 7;
+        const uint8_t kind = chance[8], percent = chance[9];
+        if (static_cast<uint32_t>(rand()) % 100 < percent) {
+          if (kind == 1) { state = 6; time = 3.0f; what = "stunned (chance)"; }
+          else if (kind == 2) { state = 8; time = 1.5f; what = "stunned (chance)"; }
+        }
+      }
+    }
+  }
+  if (!*what) return false;
+  if (state) {
+    *reinterpret_cast<uint16_t*>(m + 0x99A) = static_cast<uint16_t>(state);
+    reinterpret_cast<SetState>(0x501590)(m, state, 1);
+    *reinterpret_cast<float*>(m + 0x9A8) = time;
+  }
+  // The blow's sound (the game plays it from the hit; the stun has its own).
+  using PlaySe = void(__thiscall*)(void* game, int id, float volume, float, float, float, int, int, int, int, int);
+  reinterpret_cast<PlaySe>(0x57C9D0)(Obj(), 0x36CB, 1.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, 0);
+  Log("field attack: char %u -> monster %u %s (state %d, %.1f s)", attackerId, mid, what, state, time);
   return true;
 }
 

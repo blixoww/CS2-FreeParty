@@ -110,12 +110,16 @@ bool RunActorAni(void* actor, const char* function, int slot = 0);
 // a negative value if the table is not there. Main thread only.
 float EnsureFieldAttackReach(uint16_t id);
 
-// Stuns a field monster hit by `attackerId`'s field attack, exactly as the game does when an
-// attack effect touches one (0x538B00): pending state 6, state change 0x501590(6, 1), stun
-// time from the attacker's reach record (+0x10 + 12 * combo step, float at +4). Used for the
-// characters whose attack effect has no field collision (Altina, Crow). Checks that the
-// monster is still on the map, awake and within reach. Main thread only.
-bool StunFieldMonster(void* monster, uint16_t attackerId);
+// A field monster hit by `attackerId`'s field attack, decided as the game does when an attack
+// effect touches one (0x538B00), for the characters whose attack effect has no field
+// collision (Altina, Crow):
+//  - much weaker monster (the game's level-gap test 0x500630): stunned 3 s, or killed (with
+//    its rewards) if already stunned;
+//  - otherwise a plain hit (state 7), stunned 1.5 s if hit from behind, or stunned by the
+//    attacker's own chance (reach record, +0x10 + 12 * combo step: duration, kind, percent);
+//  - hit sound 0x36CB.
+// Checks that the monster is still on the map and within reach. Main thread only.
+bool HitFieldMonster(void* monster, uint16_t attackerId);
 
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
