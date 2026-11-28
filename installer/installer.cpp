@@ -461,6 +461,10 @@ void Paint(HWND hwnd) {
   GradientH(dc, 0, 0, cr.right, S(118), kCrimsonDark, kCrimson);
   Fill(dc, 0, S(118), cr.right, S(3), kGold);
   Fill(dc, 0, S(121), cr.right, S(1), kGoldDark);
+  // Portrait frame: gold border, dark inset, then the icon.
+  Fill(dc, S(16), S(9), S(100), S(100), kGold);
+  Fill(dc, S(18), S(11), S(96), S(96), kGoldDark);
+  Fill(dc, S(19), S(12), S(94), S(94), RGB(16, 18, 24));
   DrawIconEx(dc, S(20), S(13), g_logo, S(92), S(92), 0, nullptr, DI_NORMAL);
   Text(dc, L"CS2 FREE PARTY", {S(126), S(24), cr.right - S(16), S(64)}, g_title, kGold, DT_LEFT | DT_SINGLELINE);
   Text(dc, L"Choisis ton équipe dans Trails of Cold Steel II", {S(128), S(68), cr.right - S(16), S(94)}, g_label,

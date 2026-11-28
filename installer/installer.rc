@@ -2,7 +2,7 @@
 #include "resource.h"
 
 1 RT_MANIFEST "installer/installer.manifest"
-IDI_APP ICON "assets/logo.ico"
+#include "icon.rc"
 IDR_MOD_DLL RCDATA "build/xinput9_1_0.dll"
 IDR_MOD_INI RCDATA "CS2FreeParty.ini"
 

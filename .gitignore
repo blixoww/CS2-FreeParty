@@ -2,3 +2,5 @@ tools/
 build/
 dist/
 *.log
+# Icone personnelle (ex. extraite d un jeu) : jamais versionnee
+assets/custom.ico

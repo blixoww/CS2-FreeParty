@@ -22,7 +22,14 @@ echo [1/3] Mod (xinput9_1_0.dll)
 if errorlevel 1 exit /b 1
 
 echo [2/3] Ressources de l'installateur
-"%RC%" -I installer -i installer\installer.rc -o build\installer_res.o
+rem Icone : assets\custom.ico si elle existe (locale, non versionnee), sinon l'embleme du projet.
+if exist assets\custom.ico (
+  echo IDI_APP ICON "assets/custom.ico"> build\icon.rc
+  echo       icone personnalisee : assets\custom.ico
+) else (
+  echo IDI_APP ICON "assets/logo.ico"> build\icon.rc
+)
+"%RC%" -I installer -I build -i installer\installer.rc -o build\installer_res.o
 if errorlevel 1 exit /b 1
 
 echo [3/3] Installateur (CS2FreeParty-Setup.exe)
