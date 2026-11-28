@@ -14,7 +14,8 @@ struct Config {
   // Characters kept loaded (3D actor) on every map: always the formation and the story's
   // party; preloadAll adds every playable character (heavy: lag, late textures).
   bool preloadAll = false;
-  bool copyReanStats = true;  // first appearance of a never-playable character: Rean's stats
+  bool copyReanStats = true;
+  bool fieldAttackFix = true;  // load battle animations for leaders without field ones  // first appearance of a never-playable character: Rean's stats
   game::Party statsCopied;    // characters already given Rean's stats (done only once)
   game::Party team;                                // the player's current selection
   std::map<std::wstring, game::Party> presets;     // name -> team

@@ -112,6 +112,7 @@ Config ConfigLoad() {
   c.giveStarterKit = Read(L"General", L"GiveStarterKit", L"1") != L"0";
   c.preloadAll = Read(L"General", L"PreloadAll", L"0") != L"0";
   c.copyReanStats = Read(L"General", L"CopyReanStats", L"1") != L"0";
+  c.fieldAttackFix = Read(L"General", L"FieldAttackFix", L"1") != L"0";
   c.statsCopied = IdsFromString(Read(L"State", L"StatsFromRean"));
   c.team = TeamFromString(Read(L"General", L"Team"));
 
@@ -144,6 +145,7 @@ void ConfigSaveGeneral(const Config& c) {
   WritePrivateProfileStringW(L"General", L"ProtectStory", nullptr, g_ini.c_str());  // removed option
   Write(L"General", L"PreloadAll", c.preloadAll ? L"1" : L"0");
   Write(L"General", L"CopyReanStats", c.copyReanStats ? L"1" : L"0");
+  Write(L"General", L"FieldAttackFix", c.fieldAttackFix ? L"1" : L"0");
   Write(L"State", L"StatsFromRean", IdsToString(c.statsCopied));
   Write(L"General", L"Team", TeamToString(c.team));
 }

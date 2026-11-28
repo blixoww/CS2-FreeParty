@@ -66,6 +66,17 @@ bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
 // level (never lowers anyone). Returns true once handled (copied or not needed).
 bool CopyStatsFromRean(uint16_t id);
 
+// Sets the battle attack range/area (stat words 16/17) if still 0: the game only fills
+// them when the story makes the character join, so early members could not hit anything.
+bool FixAttackRangeIfZero(uint16_t id, uint8_t range, uint8_t area);
+
+// Character id of the actor the player controls on the field, 0xFFFF if none.
+uint16_t ControlledCharId(void** actorOut);
+
+// Runs an animation-script function (e.g. "Ani_BT1_Load") on a field actor, slot 0
+// (0x5007E0, the call the game uses for "AniFieldAttack"). Main thread only.
+bool RunActorAni(void* actor, const char* function);
+
 // Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 

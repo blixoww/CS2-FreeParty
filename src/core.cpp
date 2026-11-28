@@ -65,6 +65,7 @@ void WriteMine() {
       game::GiveKitIfUnequipped(id, KitFor(g_cfg, id));
       if (c) game::GiveCraftsIfNone(id, c->crafts, 5);
     }
+    if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
     // Characters the game never makes playable: Rean's stats, the first time only.
     if (g_cfg.copyReanStats && c && c->group == kGroupExperimental &&
         std::find(g_cfg.statsCopied.begin(), g_cfg.statsCopied.end(), id) == g_cfg.statsCopied.end() &&
@@ -211,6 +212,20 @@ void Tick() {
         g_snap.message = L"Réparé : équipe actuelle remise en ordre, priorité au jeu.";
       }
       g_snap.safeMode = false;
+    }
+  }
+
+  // Leaders without field animations (Altina, Clotilde): load their battle animation pack
+  // once per actor, so their field attack has something to play.
+  if (g_cfg.fieldAttackFix && g_snap.inGame) {
+    static void* s_loadedFor = nullptr;
+    void* actor = nullptr;
+    uint16_t id = game::ControlledCharId(&actor);
+    const CharInfo* c = id != 0xFFFF ? FindChar(id) : nullptr;
+    if (c && c->battleAnimsOnField && actor && actor != s_loadedFor) {
+      bool ok = game::RunActorAni(actor, "Ani_BT1_Load");
+      Log("battle animations for field leader %u: %s", id, ok ? "loaded" : "failed");
+      s_loadedFor = actor;
     }
   }
 

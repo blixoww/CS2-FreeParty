@@ -204,6 +204,38 @@ bool CopyStatsFromRean(uint16_t id) {
   return true;
 }
 
+bool FixAttackRangeIfZero(uint16_t id, uint8_t range, uint8_t area) {
+  if (!Ready() || id >= kMaxCharId || range == 0) return false;
+  uint8_t* obj = Obj();
+  auto* a = reinterpret_cast<uint16_t*>(obj + kOffStatsA + id * kStatsStride);
+  if (a[16] != 0) return false;
+  for (uint32_t block : {kOffStatsA, kOffStatsB}) {
+    auto* w = reinterpret_cast<uint16_t*>(obj + block + id * kStatsStride);
+    w[16] = range;
+    w[17] = area;
+  }
+  Log("attack range for char %u set to %u (area %u)", id, range, area);
+  return true;
+}
+
+uint16_t ControlledCharId(void** actorOut) {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  if (actorOut) *actorOut = nullptr;
+  if (!field) return 0xFFFF;
+  uint8_t* actor = *reinterpret_cast<uint8_t**>(field + 0xB34);
+  if (!Readable(actor + kActorCharId, 2)) return 0xFFFF;
+  if (actorOut) *actorOut = actor;
+  return *reinterpret_cast<uint16_t*>(actor + kActorCharId);
+}
+
+bool RunActorAni(void* actor, const char* function) {
+  constexpr uintptr_t kRunAni = 0x5007E0;  // thiscall(actor, int slot, const char* name), ret 8
+  static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08};
+  if (!actor || memcmp(reinterpret_cast<void*>(kRunAni), kPrologue, sizeof(kPrologue)) != 0) return false;
+  using RunAniFn = bool(__fastcall*)(void* actor, void* edx, int slot, const char* name);
+  return reinterpret_cast<RunAniFn>(kRunAni)(actor, nullptr, 0, function);
+}
+
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
   if (!Ready() || id >= kMaxCharId || !crafts || !crafts[0]) return false;
   uint8_t* obj = Obj();
