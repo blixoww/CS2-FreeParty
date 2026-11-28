@@ -1,21 +1,33 @@
 @echo off
-rem Builds dist\xinput9_1_0.dll (32-bit) with the llvm-mingw toolchain in tools\llvm-mingw.
+rem Builds the mod DLL, then the one-file installer that embeds it:
+rem   dist\CS2FreeParty-Setup.exe   <- the only file a player needs
 setlocal
 cd /d "%~dp0"
-set "CXX=tools\llvm-mingw\bin\i686-w64-mingw32-clang++.exe"
+set "BIN=tools\llvm-mingw\bin"
+set "CXX=%BIN%\i686-w64-mingw32-clang++.exe"
+set "RC=%BIN%\i686-w64-mingw32-windres.exe"
 if not exist "%CXX%" (
   echo Toolchain introuvable : %CXX%
   echo Decompresse llvm-mingw ^(ucrt, x86_64^) dans tools\llvm-mingw. Voir README.md.
   exit /b 1
 )
+if not exist build mkdir build
 if not exist dist mkdir dist
-"%CXX%" -std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers ^
-  -DUNICODE -D_UNICODE -DWIN32_LEAN_AND_MEAN -D_WIN32_WINNT=0x0601 ^
-  -shared -static -s -Wl,--kill-at ^
+set "FLAGS=-std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -static -s"
+
+echo [1/3] Mod (xinput9_1_0.dll)
+"%CXX%" %FLAGS% -DWIN32_LEAN_AND_MEAN -shared -Wl,--kill-at ^
   src\dllmain.cpp src\core.cpp src\game.cpp src\config.cpp src\ui.cpp src\log.cpp ^
-  -o dist\xinput9_1_0.dll -luser32 -lgdi32 -lkernel32
+  -o build\xinput9_1_0.dll -luser32 -lgdi32 -lkernel32
 if errorlevel 1 exit /b 1
-copy /y CS2FreeParty.ini dist\CS2FreeParty.ini >nul
-copy /y install.bat dist\install.bat >nul
-copy /y uninstall.bat dist\uninstall.bat >nul
-echo OK : dist\xinput9_1_0.dll
+
+echo [2/3] Ressources de l'installateur
+"%RC%" -I installer -i installer\installer.rc -o build\installer_res.o
+if errorlevel 1 exit /b 1
+
+echo [3/3] Installateur (CS2FreeParty-Setup.exe)
+"%CXX%" %FLAGS% -municode -mwindows installer\installer.cpp build\installer_res.o ^
+  -o dist\CS2FreeParty-Setup.exe -lole32 -lshell32 -lcomctl32 -ladvapi32 -luuid
+if errorlevel 1 exit /b 1
+
+echo OK : dist\CS2FreeParty-Setup.exe
