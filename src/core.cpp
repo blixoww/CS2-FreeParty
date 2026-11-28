@@ -269,10 +269,12 @@ void Tick() {
       std::string name = game::EventName();
       std::string lower = name;
       for (auto& ch : lower) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
-      // Chests (tbox*, LP_tbox*, Ftbox*...) are small interactions, not cut-scenes: switching
-      // the controlled character in the middle stops the chest from opening.
-      const bool small = lower.find("tbox") != std::string::npos || lower.find("chest") != std::string::npos ||
-                         lower.find("treasure") != std::string::npos;
+      // Interactions, not cut-scenes: chests (tbox*), items on the ground (LP_dropItem), boxes
+      // (LP_mbox00_Get, LP_kbox00_Get)... all "LP_" events. Switching the controlled character
+      // in the middle breaks them (chest not opening, item picked up again and again).
+      const bool small = lower.rfind("lp_", 0) == 0 || lower.rfind("_lp_", 0) == 0 ||
+                         lower.find("tbox") != std::string::npos || lower.find("chest") != std::string::npos ||
+                         lower.find("treasure") != std::string::npos || lower.find("dropitem") != std::string::npos;
       Log("event: %s%s", name.c_str(), small ? " (interaction, control kept)" : "");
       if (!small && !story.empty() && leader != 0xFFFF &&
           std::find(story.begin(), story.end(), leader) == story.end() && hook::ChangeLeader(story[0])) {
