@@ -13,10 +13,21 @@ l'équipe de ton choix, à n'importe quel chapitre et dans n'importe quel combat
 - **Modèles sur la carte** : le jeu ne crée les modèles 3D que pour l'équipe, au chargement de
   la carte. Le mod garde aussi chargés les personnages prévus par l'histoire (les scènes les
   trouvent toujours) et ceux de ta formation (le changement de personnage sur le terrain marche
-  tout de suite, sans changer de zone).
+  tout de suite, sans changer de zone). Les modèles devenus inutiles sont libérés quand tu
+  appliques une autre formation, pour éviter le lag.
+- **Personnage contrôlé** : si celui que tu contrôles n'est plus dans les 4 actifs, la main passe
+  au 1er de ta formation (sinon la touche de changement de personnage ne marche plus).
+- **Scènes** : pendant une cinématique, si tu contrôles un personnage que l'histoire n'attend pas,
+  la main passe au leader prévu par l'histoire (seuls les bons personnages s'affichent), puis
+  revient à toi à la fin de la scène.
 - **Équipement de départ** : un personnage qui n'a **jamais été équipé** (ni arme ni master
   quartz) reçoit un kit de base (son arme CS2 de départ, Reinforced Vest, Reinforced Boots et son
-  master quartz). Un personnage déjà équipé **garde son build**.
+  master quartz). Un personnage déjà équipé **garde son build**. Idem pour les **crafts** : un
+  personnage sans aucun craft reçoit ses crafts de base et son S-craft.
+- **Portée d'attaque** : le jeu ne fixe la portée d'un personnage qu'à son arrivée dans
+  l'histoire ; le mod la corrige pour ceux ajoutés en avance (sinon ils ne touchent rien).
+- **Personnages jamais jouables** (Clotilde, Altina…) : remis au niveau de Rean (niveau, EXP,
+  stats) s'ils sont en dessous, jamais à la baisse.
 - **Sécurité** : validation de tout ce qui est écrit, auto-réparation si l'équipe devient
   incohérente, bouton **Réparer**, **mode sûr** automatique après un crash, journal
   `CS2FreeParty.log`.
@@ -74,10 +85,31 @@ le désinstaller : `Enabled=0` dans `bin\Win32\CS2FreeParty.ini`.
 | Priorité : Le jeu / Ma formation | Qui gagne quand l'histoire change l'équipe. Choisir « Ma formation » l'applique tout de suite ; « Le jeu » remet celle du jeu. |
 | Appliquer ma formation | Met ta formation maintenant. |
 | Revenir à la formation du jeu | Remet l'équipe prévue par l'histoire (et la priorité au jeu). |
+| Masquer la fenêtre après « Appliquer » | Cochée par défaut : la fenêtre se cache et le jeu reprend la main. |
 | Réparer (sécurité) | Remet l'équipe de l'histoire (mémorisée même après un crash) ou, à défaut, remet l'équipe actuelle en ordre. Priorité au jeu. |
 
 Conseil : applique ta formation **hors combat et menus fermés**, puis ouvre le menu formation
-du jeu pour choisir qui est actif.
+du jeu pour choisir qui est actif. Juste après « Appliquer », la fenêtre affiche « Chargement des
+modèles… » pendant quelques secondes : attends la fin avant d'ouvrir le menu formation (sinon
+les nouveaux personnages y apparaissent en blanc).
+
+## Options du `.ini`
+
+`bin\Win32\CS2FreeParty.ini` (modifié par la fenêtre, éditable à la main, jeu fermé) :
+
+| Option | Défaut | Effet |
+|---|---|---|
+| `Enabled` | `1` | `0` coupe complètement le mod. |
+| `Hotkey` | `F8` | Touche de la fenêtre (`F1`…`F12` ou code hexa). |
+| `Priority` | `Game` | `Mine` : ta formation est remise après chaque changement de l'histoire. |
+| `GiveStarterKit` | `1` | Kit et crafts de départ pour les personnages jamais équipés. |
+| `CopyReanStats` | `1` | Personnages jamais jouables remis au niveau de Rean. |
+| `PreloadAll` | `0` | `1` garde **tous** les personnages chargés sur chaque carte (lourd : lag, textures blanches). |
+| `HideAfterApply` | `1` | Masquer la fenêtre après « Appliquer ». |
+| `GameDebugLog` | `0` | Diagnostic : copie les messages internes du jeu dans le journal. |
+
+`[Preset.Nom]` : tes formations enregistrées. `[Kits]` : kits de départ personnalisés (ids de
+`t_item.tbl`). `[State]` : mémoire interne du mod (équipe de l'histoire), à ne pas modifier.
 
 ## Sécurité et dépannage
 
@@ -98,9 +130,15 @@ du jeu pour choisir qui est actif.
 
 - **Classe VII** : Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Invités** : Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
-- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Pensés pour les combats : ils n'ont
-  pas de master quartz attitré, et certains (Clotilde, Altina) n'ont pas d'animation d'attaque
-  sur le terrain, car le jeu ne prévoit pas de les contrôler en exploration.
+- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Pas de master quartz attitré.
+  Sur le terrain, le jeu ne prévoit pas de les contrôler ; le mod leur donne une attaque :
+  - **Clotilde** : attaque de terrain complète (animation et effet) ;
+  - **Altina** : pose d'attaque, voix et effets, mais **le mecha n'est pas affiché** sur le
+    terrain (le jeu ne le crée vraiment qu'en combat) ;
+  - **Crow** : aucune animation d'attaque de terrain dans le jeu.
+
+  Pour cela, le mod réécrit **en mémoire** (jamais sur le disque) quelques fonctions de leur
+  script d'animation, à partir des fichiers du jeu.
 
 Les kits de départ se personnalisent dans `[Kits]` du `.ini` (ids d'objets de `t_item.tbl`).
 
@@ -115,6 +153,9 @@ build.bat
 
 Produit `dist\CS2FreeParty-Setup.exe` : l'installateur, qui contient le mod
 (`build\xinput9_1_0.dll`, 32 bits) et le `.ini` par défaut. C'est le seul fichier à distribuer.
+
+Icône personnalisée (optionnelle, jamais versionnée) : place un `assets\custom.ico` ; l'installateur
+l'utilise alors, avec un thème azur, au lieu de l'emblème du projet (`assets/make_logo.py`).
 
 Options en ligne de commande de l'installateur (relance en administrateur, tests) :
 `/install "<dossier du jeu>"`, `/uninstall "<dossier du jeu>" [/all]`, `/detect <fichier>`
