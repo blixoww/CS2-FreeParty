@@ -66,7 +66,6 @@ void ReleaseUnneeded() {
 void WriteMine() {
   game::Party team = BuildTeam();
   if (team.empty()) return;
-  bool statsChanged = false;
   for (auto id : team) {
     const CharInfo* c = FindChar(id);
     if (g_cfg.giveStarterKit) {
@@ -74,15 +73,10 @@ void WriteMine() {
       if (c) game::GiveCraftsIfNone(id, c->crafts, 5);
     }
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
-    // Characters the game never makes playable: Rean's stats, the first time only.
-    if (g_cfg.copyReanStats && c && c->group == kGroupExperimental &&
-        std::find(g_cfg.statsCopied.begin(), g_cfg.statsCopied.end(), id) == g_cfg.statsCopied.end() &&
-        game::CopyStatsFromRean(id)) {
-      g_cfg.statsCopied.push_back(id);
-      statsChanged = true;
-    }
+    // Characters the game never makes playable: brought up to Rean when below his level.
+    // Decided from the loaded save itself (an older save puts them back at their low level).
+    if (g_cfg.copyReanStats && c && c->group == kGroupExperimental) game::CopyStatsFromRean(id);
   }
-  if (statsChanged) ConfigSaveGeneral(g_cfg);
   game::WriteParty(team, game::ReserveOf(team), false);
   g_lastWritten = game::ReadParty();
   g_lastSeen = g_lastWritten;

@@ -63,7 +63,7 @@ struct Kit {
 bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
 
 // Copies Rean's level, EXP and stats (HP..MOV) onto character `id` if they are below Rean's
-// level (never lowers anyone). Returns true once handled (copied or not needed).
+// level (never lowers anyone). Returns true if something was copied.
 bool CopyStatsFromRean(uint16_t id);
 
 // Sets the battle attack range/area (stat words 16/17) if still 0: the game only fills

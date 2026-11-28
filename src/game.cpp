@@ -188,10 +188,7 @@ bool CopyStatsFromRean(uint16_t id) {
   uint8_t* obj = Obj();
   auto* reanA = reinterpret_cast<uint16_t*>(obj + kOffStatsA);
   auto* selfA = reinterpret_cast<uint16_t*>(obj + kOffStatsA + id * kStatsStride);
-  if (selfA[18] >= reanA[18]) {  // never lower a character: already at Rean's level or above
-    Log("char %u already level %u (Rean %u): own stats kept", id, selfA[18], reanA[18]);
-    return true;
-  }
+  if (selfA[18] >= reanA[18]) return false;  // never lower anyone: at Rean's level or above
   static const int kWords[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18, 20, 21};
   for (uint32_t block : {kOffStatsA, kOffStatsB}) {
     auto* rean = reinterpret_cast<uint16_t*>(obj + block);
