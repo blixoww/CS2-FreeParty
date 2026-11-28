@@ -253,16 +253,28 @@ void Tick() {
         Log("field attack: reach of char %u = %.2f", id, reach);
       }
     }
+    // Altina's and Crow's attack effects (battle effects) have no field collision: the
+    // game picks a target but nothing ever hits it. Stun it ourselves when the blow lands.
     static uint16_t s_lastState = 0;
+    static void* s_pendingTarget = nullptr;
+    static uint16_t s_pendingBy = 0xFFFF;
+    static DWORD s_hitAt = 0;
     if (actor) {
       uint16_t state = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(actor) + 0x998);
       if (state == 0x66 && s_lastState != 0x66) {
         auto* field = static_cast<uint8_t*>(game::FieldObject());
         auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
-        Log("field attack by char %u: target %s", id,
-            target ? ("chr " + std::to_string(*reinterpret_cast<uint16_t*>(target + 0x3C4))).c_str() : "none");
+        if (target && (id == 22 || id == 23)) {
+          s_pendingTarget = target;
+          s_pendingBy = id;
+          s_hitAt = GetTickCount() + 450;
+        }
       }
       s_lastState = state;
+    }
+    if (s_pendingTarget && static_cast<LONG>(GetTickCount() - s_hitAt) >= 0) {
+      if (id == s_pendingBy) game::StunFieldMonster(s_pendingTarget, s_pendingBy);
+      s_pendingTarget = nullptr;
     }
   }
 

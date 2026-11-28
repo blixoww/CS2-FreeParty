@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <cstring>
 
 #include "characters.h"
@@ -287,6 +288,50 @@ float EnsureFieldAttackReach(uint16_t id) {
   Log("field attack: char %u had no reach record, copied char %u's (reach %.2f)", id,
       *reinterpret_cast<const uint16_t*>(source), reach);
   return reach;
+}
+
+namespace {
+const uint8_t* ReachRecord(uint16_t id) {
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108318);
+  if (!table || !Readable(table + 0x28, 8)) return nullptr;
+  const uint32_t n = *reinterpret_cast<uint32_t*>(table + 0x28) & 0x7FFFFFFF;
+  const uint8_t* data = *reinterpret_cast<uint8_t**>(table + 0x2C);
+  if (!data || n > 512 || !Readable(data, n * 0x28)) return nullptr;
+  for (uint32_t i = 0; i < n; ++i)
+    if (*reinterpret_cast<const uint16_t*>(data + i * 0x28) == id) return data + i * 0x28;
+  return nullptr;
+}
+}  // namespace
+
+bool StunFieldMonster(void* monster, uint16_t attackerId) {
+  auto* m = static_cast<uint8_t*>(monster);
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  const uint8_t* rec = ReachRecord(attackerId);
+  if (!m || !field || !rec || !Readable(m, 0xA10)) return false;
+  // Still on the map (the pointer may be stale) and a monster symbol.
+  const uint16_t mid = *reinterpret_cast<uint16_t*>(m + kActorCharId);
+  if (FindFieldActor(mid) != m || m[0x3C8] != 2) return false;
+  if (*reinterpret_cast<uint32_t*>(m + 0x3D4) & 0x83) return false;  // hidden / disabled
+  auto* state = reinterpret_cast<uint16_t*>(m + 0x998);
+  if (*state == 6 || *state == 7 || *state == 8) return false;       // already hit
+  auto* player = *reinterpret_cast<uint8_t**>(field + 0xB34);
+  if (!player) return false;
+  const auto* p = reinterpret_cast<const float*>(player + 0xDC);
+  const auto* q = reinterpret_cast<const float*>(m + 0xDC);
+  const float reach = *reinterpret_cast<const float*>(rec + 8);
+  const float radius = *reinterpret_cast<const float*>(m + 0x2AC);
+  const float dx = q[0] - p[0], dz = q[2] - p[2];
+  const float limit = reach + radius + 1.0f;
+  if (fabsf(q[1] - p[1]) > 2.0f || dx * dx + dz * dz > limit * limit) return false;
+
+  const uint8_t step = field[0x6158] < 2 ? field[0x6158] : 0;
+  const float stunTime = *reinterpret_cast<const float*>(rec + 0x10 + 12 * step + 4);
+  *reinterpret_cast<uint16_t*>(m + 0x99A) = 6;
+  using SetState = void(__thiscall*)(void* actor, int state, int force);
+  reinterpret_cast<SetState>(0x501590)(m, 6, 1);
+  *reinterpret_cast<float*>(m + 0x9A8) = stunTime;
+  Log("field attack: char %u stunned monster %u (%.1f s)", attackerId, mid, stunTime);
+  return true;
 }
 
 bool RunActorAni(void* actor, const char* function, int slot) {
