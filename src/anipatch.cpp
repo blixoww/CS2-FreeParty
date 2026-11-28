@@ -182,7 +182,10 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
   if (id != 19 && id != 22) return false;
   auto* slot0 = static_cast<uint8_t*>(actor) + 0x4B8;
   const uint8_t* base = *reinterpret_cast<const uint8_t**>(slot0 + 0x64);
-  if (!base || IsBadReadPtr(base, 0x40)) return false;
+  if (!base || IsBadReadPtr(base, 0x40)) {
+    Log("field attack: script of char %u not loaded yet, retrying", id);
+    return false;
+  }
   Script live;
   const char* expected = id == 19 ? "npc016" : "npc070";
   if (!ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), expected) != 0) {

@@ -225,13 +225,32 @@ void Tick() {
   // Leaders without field animations (Altina, Clotilde): load their battle animation pack
   // once per actor, so their field attack has something to play.
   if (g_snap.inGame) {
-    static void* s_loadedFor = nullptr;
+    static void* s_doneFor = nullptr;   // actor already prepared
+    static void* s_lastActor = nullptr;
+    static DWORD s_nextTry = 0;
     void* actor = nullptr;
     uint16_t id = game::ControlledCharId(&actor);
+    if (actor != s_lastActor) {
+      s_lastActor = actor;
+      if (actor) Log("controlled character is now %u", id);
+    }
     const CharInfo* c = id != 0xFFFF ? FindChar(id) : nullptr;
-    if (c && c->battleAnimsOnField && actor && actor != s_loadedFor) {
-      anipatch::PrepareFieldAttack(actor, id);
-      s_loadedFor = actor;
+    // Retried (once a second) until it works: the script may not be ready yet.
+    if (c && c->battleAnimsOnField && actor && actor != s_doneFor &&
+        static_cast<LONG>(GetTickCount() - s_nextTry) >= 0) {
+      if (anipatch::PrepareFieldAttack(actor, id)) s_doneFor = actor;
+      else s_nextTry = GetTickCount() + 1000;
+    }
+  }
+
+  // Heartbeat: proves in the log that this loop keeps running.
+  {
+    static DWORD s_nextBeat = 0;
+    static unsigned s_ticks = 0;
+    ++s_ticks;
+    if (static_cast<LONG>(GetTickCount() - s_nextBeat) >= 0) {
+      s_nextBeat = GetTickCount() + 60000;
+      Log("alive: %u ticks, party %ls", s_ticks, IdsToString(game::ReadParty()).c_str());
     }
   }
 
