@@ -1,0 +1,51 @@
+#pragma once
+// Direct access to the party / equipment data of ed8_2_PC_US.exe.
+// Every function here must run on the game's main thread (see core.cpp).
+// Addresses and layouts are documented in docs/NOTES-RE.md.
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace game {
+
+using Party = std::vector<uint16_t>;
+
+constexpr size_t kMaxParty = 7;  // 4 active + 3 reserve: the formation menu has 7 slots
+
+// Checks that the running exe is the one the addresses were taken from.
+bool CheckVersion(std::string* why);
+
+// False before the game object exists (very early boot).
+bool Ready();
+
+// True when the game is using its "alternate" party arrays (special story modes).
+// The mod does not write anything while this is on.
+bool AltPartyActive();
+
+Party ReadParty();
+Party ReadReserve();
+
+// The game treats the reserve list as "members not fighting": an empty reserve with 7
+// members means 7 fighters. The canonical reserve is everyone after the 4th slot.
+Party ReserveOf(const Party& party);
+
+// Known character, no duplicate, at most kMaxParty.
+Party Sanitize(const Party& party);
+
+// True if party/reserve are consistent with what the mod would write.
+bool Consistent(const Party& party, const Party& reserve);
+
+// Replaces the party (and reserve list). The ids are copied into buffers owned by the
+// mod and flagged so that the game never frees them. A player party is sanitized and
+// its reserve forced consistent; a party that came from the game (fromGame) is put back as-is.
+void WriteParty(const Party& party, const Party& reserve, bool fromGame);
+
+struct Kit {
+  uint16_t weapon, armor, boots, masterQuartz;
+};
+
+// Gives `kit` to character `id` only if they have neither a weapon nor a master quartz
+// (i.e. they were never equipped). Returns true if something was written.
+bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
+
+}  // namespace game

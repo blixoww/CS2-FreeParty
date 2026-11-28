@@ -1,0 +1,385 @@
+#include "core.h"
+
+#include <algorithm>
+#include <mutex>
+
+#include "characters.h"
+#include "log.h"
+#include "ui.h"
+
+namespace {
+
+constexpr UINT WM_APP_CORE = WM_APP + 0x50;  // posted to the game window: run Tick() now
+constexpr UINT_PTR kTimerId = 0xC52F;
+constexpr UINT kTickMs = 100;
+
+enum class Pending { None, ApplyMine, RestoreGame, Repair };
+
+std::mutex g_mu;  // guards everything below
+Config g_cfg;
+Snapshot g_snap;
+Pending g_pending = Pending::None;
+HWND g_ui = nullptr;
+std::wstring g_markerPath;  // exists while the game runs; left behind by a crash
+
+// Main-thread only.
+HWND g_gameWnd = nullptr;
+WNDPROC g_origProc = nullptr;
+bool g_unicodeWnd = false;
+game::Party g_lastSeen;     // party seen at the previous tick
+game::Party g_lastWritten;  // party the mod wrote last
+game::Party g_gameReserve;  // reserve that came with the story's party
+
+bool SameSet(game::Party a, game::Party b) {
+  std::sort(a.begin(), a.end());
+  std::sort(b.begin(), b.end());
+  return a == b;
+}
+
+void NotifyUi() {
+  if (g_ui) PostMessageW(g_ui, WM_APP_REFRESH, 0, 0);
+}
+
+// --- writes (main thread, g_mu held) ---------------------------------------------------
+
+void WriteMine() {
+  game::Party team = game::Sanitize(g_cfg.team);
+  if (team.empty()) return;
+  if (g_cfg.giveStarterKit)
+    for (auto id : team) game::GiveKitIfUnequipped(id, KitFor(g_cfg, id));
+  game::WriteParty(team, game::ReserveOf(team), false);
+  g_lastWritten = game::ReadParty();
+  g_lastSeen = g_lastWritten;
+  g_snap.mineActive = true;
+  Log("wrote player party: %ls | reserve: %ls", TeamToString(g_lastWritten).c_str(),
+      TeamToString(game::ReadReserve()).c_str());
+}
+
+bool WriteGame() {
+  if (g_snap.gameParty.empty()) return false;
+  game::WriteParty(g_snap.gameParty, g_gameReserve, true);
+  g_lastWritten = game::ReadParty();
+  g_lastSeen = g_lastWritten;
+  g_snap.mineActive = false;
+  Log("restored game party: %ls | reserve: %ls", IdsToString(g_snap.gameParty).c_str(),
+      IdsToString(g_gameReserve).c_str());
+  return true;
+}
+
+void RememberGameParty(const game::Party& party, const game::Party& reserve) {
+  g_snap.gameParty = party;
+  g_gameReserve = reserve;
+  g_cfg.lastGameParty = party;
+  g_cfg.lastGameReserve = reserve;
+  ConfigSaveGameParty(party, reserve);
+}
+
+// --- main-thread tick -------------------------------------------------------------------
+
+void Tick() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  if (!g_snap.versionOk || !game::Ready()) return;
+
+  const game::Party cur = game::ReadParty();
+  g_snap.altMode = game::AltPartyActive();
+  g_snap.inGame = !cur.empty();
+  bool changed = false;
+
+  if (cur != g_lastSeen) {
+    changed = true;
+    if (!g_lastWritten.empty() && cur != g_lastWritten && g_snap.mineActive &&
+        SameSet(cur, g_lastWritten)) {
+      // Same members, new order: the player used the formation menu. Keep that order.
+      g_lastWritten = cur;
+      g_cfg.team = cur;
+      ConfigSaveGeneral(g_cfg);
+      Log("formation reordered in game: %ls", TeamToString(cur).c_str());
+    } else if (cur != g_lastWritten && g_snap.inGame && !g_cfg.team.empty() &&
+               SameSet(cur, g_cfg.team) && game::Consistent(cur, game::ReadReserve())) {
+      // A save made with the player's formation was loaded: it is still "mine", and the
+      // story party remembered earlier must not be overwritten by it.
+      g_lastWritten = cur;
+      g_snap.mineActive = true;
+      Log("loaded party is the player's formation: %ls", TeamToString(cur).c_str());
+    } else if (cur != g_lastWritten) {
+      // The game (script, loaded save, title screen...) set a new party.
+      g_snap.mineActive = false;
+      if (g_snap.inGame) RememberGameParty(cur, game::ReadReserve());
+      Log("game set party: %ls", IdsToString(cur).c_str());
+      if (g_snap.priorityMine && !g_snap.safeMode && g_snap.inGame && !g_snap.altMode &&
+          !g_cfg.team.empty()) {
+        WriteMine();
+        g_snap.message = L"L'histoire a changé l'équipe : ta formation a été remise.";
+      } else if (g_snap.inGame) {
+        g_snap.message = L"L'histoire a changé l'équipe.";
+      }
+    }
+    g_lastSeen = game::ReadParty();
+  }
+
+  // Safety net: while our party is in place, it must stay consistent (reserve included).
+  if (g_snap.mineActive && !g_snap.altMode) {
+    game::Party p = game::ReadParty(), r = game::ReadReserve();
+    if (!game::Consistent(p, r)) {
+      Log("inconsistent party detected (party=%ls reserve=%ls): fixing", IdsToString(p).c_str(),
+          IdsToString(r).c_str());
+      game::Party fixed = game::Sanitize(p);
+      if (fixed.empty()) fixed = game::Sanitize(g_cfg.team);
+      g_cfg.team = fixed;
+      WriteMine();
+      g_snap.message = L"Équipe incohérente détectée et réparée automatiquement.";
+      changed = true;
+    }
+  }
+
+  Pending todo = g_pending;
+  g_pending = Pending::None;
+  if (todo != Pending::None) {
+    changed = true;
+    if (!g_snap.inGame) {
+      g_snap.message = L"Charge une partie d'abord.";
+    } else if (g_snap.altMode) {
+      g_snap.message = L"Mode spécial de l'histoire actif : modification impossible pour l'instant.";
+    } else if (todo == Pending::ApplyMine) {
+      if (game::Sanitize(g_cfg.team).empty()) {
+        g_snap.message = L"Coche au moins un personnage.";
+      } else {
+        WriteMine();
+        g_snap.message = L"Ta formation est appliquée.";
+      }
+    } else if (todo == Pending::RestoreGame) {
+      if (!g_snap.mineActive)
+        g_snap.message = L"C'est déjà la formation prévue par le jeu.";
+      else if (WriteGame())
+        g_snap.message = L"Formation prévue par le jeu remise.";
+      else
+        g_snap.message = L"Aucune formation du jeu connue pour l'instant.";
+    } else if (todo == Pending::Repair) {
+      if (WriteGame()) {
+        g_snap.message = L"Réparé : formation de l'histoire remise, priorité au jeu.";
+      } else {
+        // No story party known: at least make the current one consistent.
+        game::Party p = game::Sanitize(game::ReadParty());
+        if (p.empty()) p = {0};  // Rean alone is always valid
+        game::WriteParty(p, game::ReserveOf(p), false);
+        g_lastWritten = g_lastSeen = game::ReadParty();
+        g_snap.mineActive = false;
+        g_snap.message = L"Réparé : équipe actuelle remise en ordre, priorité au jeu.";
+      }
+      g_snap.safeMode = false;
+    }
+  }
+
+  g_snap.current = game::ReadParty();
+  g_snap.team = g_cfg.team;
+  if (changed) NotifyUi();
+}
+
+LRESULT CALLBACK GameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  if (msg == WM_APP_CORE) {
+    if (wp == 1) SetTimer(hwnd, kTimerId, kTickMs, nullptr);
+    Tick();
+    return 0;
+  }
+  if (msg == WM_TIMER && wp == kTimerId) {
+    Tick();
+    return 0;
+  }
+  return g_unicodeWnd ? CallWindowProcW(g_origProc, hwnd, msg, wp, lp)
+                      : CallWindowProcA(g_origProc, hwnd, msg, wp, lp);
+}
+
+// --- crash diagnostics --------------------------------------------------------------------
+
+LONG CALLBACK CrashLogger(EXCEPTION_POINTERS* ep) {
+  static LONG logged = 0;
+  DWORD code = ep->ExceptionRecord->ExceptionCode;
+  bool fatal = code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION ||
+               code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_INT_DIVIDE_BY_ZERO ||
+               code == 0xC0000374 /* heap corruption */;
+  if (fatal && InterlockedIncrement(&logged) <= 5) {
+    // Only reads plain fields: safe enough inside an exception handler.
+    Log("EXCEPTION 0x%08lX at %p (mod party active=%d, party=%ls)", code,
+        ep->ExceptionRecord->ExceptionAddress, g_snap.mineActive ? 1 : 0,
+        IdsToString(g_lastSeen).c_str());
+  }
+  return EXCEPTION_CONTINUE_SEARCH;  // never swallow: the game's own crash reporter runs
+}
+
+// --- boot -----------------------------------------------------------------------------------
+
+struct FindCtx {
+  DWORD pid;
+  HWND found;
+};
+
+BOOL CALLBACK FindGameWindow(HWND hwnd, LPARAM lp) {
+  auto* ctx = reinterpret_cast<FindCtx*>(lp);
+  DWORD pid = 0;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid != ctx->pid || !IsWindowVisible(hwnd) || GetWindow(hwnd, GW_OWNER)) return TRUE;
+  if (IsUiWindow(hwnd)) return TRUE;
+  RECT r;
+  GetClientRect(hwnd, &r);
+  if (r.right - r.left < 320) return TRUE;  // splash / helper windows
+  ctx->found = hwnd;
+  return FALSE;
+}
+
+void Hook(HWND hwnd) {
+  g_gameWnd = hwnd;
+  g_unicodeWnd = IsWindowUnicode(hwnd);
+  g_origProc = reinterpret_cast<WNDPROC>(
+      g_unicodeWnd ? SetWindowLongPtrW(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(GameWndProc))
+                   : SetWindowLongPtrA(hwnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(GameWndProc)));
+  PostMessageW(hwnd, WM_APP_CORE, 1, 0);  // starts the timer from the game thread
+  Log("hooked game window %p (unicode=%d)", hwnd, g_unicodeWnd);
+}
+
+DWORD WINAPI BootThread(LPVOID) {
+  std::string why;
+  bool ok = game::CheckVersion(&why);
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_snap.versionOk = ok;
+    if (!ok) g_snap.message = L"Version du jeu non reconnue : le mod est désactivé.";
+  }
+  if (ok)
+    Log("game version OK");
+  else
+    Log("game version NOT recognised (%s): mod disabled", why.c_str());
+  UiStart(g_cfg.hotkey);
+  if (!ok) return 0;
+
+  // Find the game window, and find it again if the game recreates it (display mode change).
+  for (;;) {
+    if (!g_gameWnd || !IsWindow(g_gameWnd)) {
+      FindCtx ctx{GetCurrentProcessId(), nullptr};
+      EnumWindows(FindGameWindow, reinterpret_cast<LPARAM>(&ctx));
+      if (ctx.found) Hook(ctx.found);
+    }
+    Sleep(1000);
+  }
+}
+
+void Kick() {
+  if (g_gameWnd) PostMessageW(g_gameWnd, WM_APP_CORE, 0, 0);
+}
+
+}  // namespace
+
+void CoreStart(HMODULE, const std::wstring& iniPath) {
+  ConfigSetPath(iniPath);
+  g_cfg = ConfigLoad();
+  if (!g_cfg.enabled) {
+    Log("Enabled=0 in the .ini: mod off");
+    return;
+  }
+  AddVectoredExceptionHandler(0, CrashLogger);
+
+  // Crash marker: present at startup means the previous session did not end normally.
+  g_markerPath = iniPath.substr(0, iniPath.find_last_of(L'\\') + 1) + L"CS2FreeParty.running";
+  bool crashed = GetFileAttributesW(g_markerPath.c_str()) != INVALID_FILE_ATTRIBUTES;
+  HANDLE h = CreateFileW(g_markerPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+  if (h != INVALID_HANDLE_VALUE) CloseHandle(h);
+
+  g_snap.priorityMine = g_cfg.priorityMine;
+  g_snap.team = g_cfg.team;
+  g_snap.gameParty = g_cfg.lastGameParty;
+  g_gameReserve = g_cfg.lastGameReserve;
+  g_snap.message = L"Prêt.";
+  if (crashed) {
+    g_snap.safeMode = true;
+    g_snap.priorityMine = false;  // nothing is applied automatically until the player says so
+    g_snap.message =
+        L"Le jeu ne s'est pas fermé normalement la dernière fois : mode sûr (priorité au jeu). "
+        L"Utilise « Réparer » si l'équipe semble anormale.";
+    Log("previous session did not exit cleanly: safe mode");
+  }
+  Log("config: hotkey=%ls priority=%s team=%ls presets=%u", HotkeyName(g_cfg.hotkey).c_str(),
+      g_cfg.priorityMine ? "mine" : "game", TeamToString(g_cfg.team).c_str(),
+      static_cast<unsigned>(g_cfg.presets.size()));
+  CloseHandle(CreateThread(nullptr, 0, BootThread, nullptr, 0, nullptr));
+}
+
+void CoreShutdown() {
+  if (!g_markerPath.empty()) DeleteFileW(g_markerPath.c_str());
+}
+
+Snapshot CoreSnapshot() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  return g_snap;
+}
+
+Config CoreConfig() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  return g_cfg;
+}
+
+void CoreSetTeam(const game::Party& team) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  g_cfg.team = team;
+  g_snap.team = team;
+  ConfigSaveGeneral(g_cfg);
+}
+
+void CoreSetPriority(bool mine) {
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_cfg.priorityMine = mine;
+    g_snap.priorityMine = mine;
+    if (mine) g_snap.safeMode = false;  // explicit choice of the player
+    ConfigSaveGeneral(g_cfg);
+    g_pending = mine ? Pending::ApplyMine : Pending::RestoreGame;
+  }
+  Kick();
+}
+
+void CoreApplyMine() {
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_pending = Pending::ApplyMine;
+  }
+  Kick();
+}
+
+void CoreRestoreGame() {
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_pending = Pending::RestoreGame;
+    // Going back to the game's party while "my formation" has priority would be undone at
+    // the next story change, so priority goes back to the game as well.
+    g_cfg.priorityMine = false;
+    g_snap.priorityMine = false;
+    ConfigSaveGeneral(g_cfg);
+  }
+  Kick();
+}
+
+void CoreRepair() {
+  {
+    std::lock_guard<std::mutex> lock(g_mu);
+    g_pending = Pending::Repair;
+    g_cfg.priorityMine = false;
+    g_snap.priorityMine = false;
+    ConfigSaveGeneral(g_cfg);
+  }
+  Kick();
+}
+
+void CoreSetUiWindow(HWND ui) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  g_ui = ui;
+}
+
+void CoreSavePreset(const std::wstring& name, const game::Party& team) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  g_cfg.presets[name] = team;
+  ConfigSavePreset(name, team);
+}
+
+void CoreDeletePreset(const std::wstring& name) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  g_cfg.presets.erase(name);
+  ConfigDeletePreset(name);
+}

@@ -1,0 +1,183 @@
+#include "game.h"
+
+#include <windows.h>
+
+#include <cstring>
+
+#include "characters.h"
+#include "log.h"
+
+namespace game {
+namespace {
+
+// --- ed8_2_PC_US.exe (Steam, md5 a970b1eeabfde716156db0dab17d7ef3), no ASLR ---------
+constexpr uintptr_t kGameObjectPtr = 0xA7D454;  // global pointer to the game object
+
+// Offsets inside the game object.
+constexpr uint32_t kOffParty = 0x18259C;    // dyn array {u32 count|flag, u16* ids}
+constexpr uint32_t kOffReserve = 0x1825A4;  // dyn array, reserve order
+constexpr uint32_t kOffAltModeA = 0xFF6;    // byte; alt arrays used when ==0 and B&2
+constexpr uint32_t kOffAltModeB = 0x1751;   // byte
+constexpr uint32_t kOffSaveBlock = 0x108400;  // block written as-is into saveNNN.dat
+
+// Offsets inside the save block.
+constexpr uint32_t kOffEquip = 0x1C84;  // per char: 8 x u16 (weapon, armor, boots, acc1, acc2, ...)
+constexpr uint32_t kEquipStride = 0x10;
+constexpr uint32_t kOffOrb = 0x26A4;  // per char: 9 x u16 (master quartz + 8 quartz)
+constexpr uint32_t kOrbStride = 0x12;
+constexpr uint16_t kEmptySlot = 9999;
+constexpr uint16_t kMaxCharId = 40;
+
+// Bit 31 of a dyn array count tells the game "not owned, do not free" (seen at 0x51C55C).
+constexpr uint32_t kNotOwned = 0x80000000u;
+
+struct DynArrayU16 {
+  uint32_t count;
+  uint16_t* data;
+};
+
+struct Signature {
+  uintptr_t address;
+  const char* bytes;
+  size_t size;
+};
+
+// Code we rely on; if any of it differs, the exe is not the expected build.
+const Signature kSignatures[] = {
+    {0x57A9F0, "\x55\x8B\xEC\x8B\x91\x9C\x25\x18\x00", 9},  // IsInParty: [ecx+0x18259C]
+    {0x60AF20, "\x8B\x0D\x54\xD4\xA7\x00", 6},              // mov ecx, [0xA7D454]
+    {0x56FDB2, "\x66\x89\x84\x4F\x6A\x04\x00\x00", 8},      // save: party -> block+0x46A
+};
+
+alignas(16) uint16_t g_partyBuf[16];
+alignas(16) uint16_t g_reserveBuf[16];
+
+uint8_t* Obj() { return *reinterpret_cast<uint8_t**>(kGameObjectPtr); }
+
+// Never dereference a pointer that is not committed, readable memory.
+bool Readable(const void* p, size_t n) {
+  MEMORY_BASIC_INFORMATION mbi;
+  if (!p || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
+  if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
+  auto end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
+  return reinterpret_cast<uintptr_t>(p) + n <= end;
+}
+
+Party ReadArray(uint32_t off) {
+  Party out;
+  uint8_t* obj = Obj();
+  if (!obj) return out;
+  auto* arr = reinterpret_cast<DynArrayU16*>(obj + off);
+  uint32_t n = arr->count & ~kNotOwned;
+  if (!arr->data || n > 16 || !Readable(arr->data, n * 2)) return out;
+  out.assign(arr->data, arr->data + n);
+  return out;
+}
+
+void WriteArray(uint32_t off, uint16_t* buf, const Party& ids) {
+  auto* arr = reinterpret_cast<DynArrayU16*>(Obj() + off);
+  size_t n = ids.size() < 16 ? ids.size() : 16;
+  for (size_t i = 0; i < 16; ++i) buf[i] = i < n ? ids[i] : 0xFFFF;
+  if (n == 0) {
+    arr->count = 0;
+    arr->data = nullptr;  // an empty array is {0, null} in the game too
+    return;
+  }
+  arr->data = buf;
+  arr->count = static_cast<uint32_t>(n) | kNotOwned;
+}
+
+}  // namespace
+
+bool CheckVersion(std::string* why) {
+  for (const auto& s : kSignatures) {
+    if (IsBadReadPtr(reinterpret_cast<void*>(s.address), s.size) ||
+        memcmp(reinterpret_cast<void*>(s.address), s.bytes, s.size) != 0) {
+      char msg[128];
+      wsprintfA(msg, "signature mismatch at 0x%08X", static_cast<unsigned>(s.address));
+      if (why) *why = msg;
+      return false;
+    }
+  }
+  return true;
+}
+
+bool Ready() { return Obj() != nullptr; }
+
+bool AltPartyActive() {
+  uint8_t* obj = Obj();
+  return obj && obj[kOffAltModeA] == 0 && (obj[kOffAltModeB] & 2) != 0;
+}
+
+Party ReadParty() { return ReadArray(kOffParty); }
+Party ReadReserve() { return ReadArray(kOffReserve); }
+
+Party ReserveOf(const Party& party) {
+  return party.size() > 4 ? Party(party.begin() + 4, party.end()) : Party{};
+}
+
+Party Sanitize(const Party& party) {
+  Party out;
+  for (auto id : party) {
+    if (!FindChar(id)) continue;
+    bool dup = false;
+    for (auto o : out) dup |= o == id;
+    if (!dup && out.size() < kMaxParty) out.push_back(id);
+  }
+  return out;
+}
+
+bool Consistent(const Party& party, const Party& reserve) {
+  if (party.empty() || party.size() > kMaxParty || Sanitize(party) != party) return false;
+  // Exactly the members after slot 4 must be in reserve (in any order).
+  Party expected = ReserveOf(party);
+  if (reserve.size() != expected.size()) return false;
+  for (auto id : reserve) {
+    bool found = false;
+    for (auto e : expected) found |= e == id;
+    if (!found) return false;
+  }
+  return true;
+}
+
+void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
+  if (!Ready()) return;
+  if (fromGame) {
+    // Putting back exactly what the game itself had: no filtering.
+    if (party.empty() || party.size() > 16 || reserve.size() > 16) return;
+    WriteArray(kOffParty, g_partyBuf, party);
+    WriteArray(kOffReserve, g_reserveBuf, reserve);
+    return;
+  }
+  // Refuse anything that would put the game in a state it never produces itself.
+  Party p = Sanitize(party);
+  if (p.empty()) {
+    Log("WriteParty refused: empty/invalid party");
+    return;
+  }
+  Party r;
+  for (auto id : reserve)
+    for (auto q : p)
+      if (q == id) r.push_back(id);
+  if (!Consistent(p, r)) r = ReserveOf(p);
+  WriteArray(kOffParty, g_partyBuf, p);
+  WriteArray(kOffReserve, g_reserveBuf, r);
+}
+
+bool GiveKitIfUnequipped(uint16_t id, const Kit& kit) {
+  if (!Ready() || id >= kMaxCharId) return false;
+  uint8_t* save = Obj() + kOffSaveBlock;
+  auto* equip = reinterpret_cast<uint16_t*>(save + kOffEquip + id * kEquipStride);
+  auto* orb = reinterpret_cast<uint16_t*>(save + kOffOrb + id * kOrbStride);
+  // "Never equipped" = no weapon and no master quartz. Anything else is the player's build.
+  if (equip[0] != kEmptySlot || orb[0] != kEmptySlot) return false;
+  if (kit.weapon != 0xFFFF) equip[0] = kit.weapon;
+  if (kit.armor != 0xFFFF && equip[1] == kEmptySlot) equip[1] = kit.armor;
+  if (kit.boots != 0xFFFF && equip[2] == kEmptySlot) equip[2] = kit.boots;
+  if (kit.masterQuartz != 0xFFFF) orb[0] = kit.masterQuartz;
+  Log("starter kit for char %u: weapon=%u armor=%u boots=%u mq=%u", id, kit.weapon, kit.armor,
+      kit.boots, kit.masterQuartz);
+  return true;
+}
+
+}  // namespace game
