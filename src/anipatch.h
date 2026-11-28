@@ -14,4 +14,7 @@ bool PrepareFieldAttack(void* actor, uint16_t id);
 // While Altina is controlled: gives her mecha its animation script (once, separately).
 void TickMecha(void* altina);
 
+// Altina is not the controlled character: hide her mecha if it is still shown.
+void HideMechaIfShown();
+
 }  // namespace anipatch

@@ -178,18 +178,12 @@ bool PatchAltina(const Script& live) {
   if (pos != std::string::npos && pos + 19 <= appear.size()) appear.erase(appear.begin() + pos, appear.begin() + pos + 19);
   // Mecha: appear (victory-pose sequence), attack (her battle helper AniBtlAttack_Sub), then
   // Altina's battle pose "2". Hidden again at the end.
+  // Kept short like any field attack (a long script gets cancelled by the game: no hit,
+  // running on the spot). The mecha's blow and its hiding are handled by TickMecha.
   Bytes seq = appear;
-  const Bytes call = {0x02, 0x0B};
-  seq.insert(seq.end(), call.begin(), call.end());
-  Bytes sub = Str("AniBtlAttack_Sub");
-  seq.insert(seq.end(), sub.begin(), sub.end());
   seq.insert(seq.end(), kPlay2.begin(), kPlay2.end());
   Replace(&attack, kPlay0, seq);
   if (attack.empty() || attack.back() != 0x01) return false;
-  // Let the mecha finish its blow and its effect before hiding it: wait 600 ms (10 u16).
-  Bytes tail = {0x10, 0x58, 0x02};
-  tail.insert(tail.end(), hide.begin(), hide.end());
-  attack.insert(attack.end() - 1, tail.begin(), tail.end());
   Replace(&attack, kVoiceClotilde, kVoiceAltina);
 
   Bytes load = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130 (first: instant)
@@ -254,22 +248,53 @@ int FunctionIndex(const void* scriptBase, const char* name) {
   return FindFunction(s, name);
 }
 
+namespace {
+uint8_t* g_lastMecha = nullptr;
+}
+
+void HideMechaIfShown() {
+  // Altina no longer controlled: never leave her mecha standing somewhere.
+  if (!g_lastMecha || game::FindFieldActor(71) != g_lastMecha) return;
+  auto* flags = reinterpret_cast<uint32_t*>(g_lastMecha + 0x3D4);
+  if (!(*flags & 0x80)) *flags |= 0x80 | 0x20;
+}
+
 void TickMecha(void* altina) {
   PrepareMecha(altina);
-  // While hidden, the mecha follows Altina (position +0xDC, rotation +0xEC): when she
-  // attacks it appears where she is.
+  static void* s_mecha = nullptr;
+  static DWORD s_visibleSince = 0;
   uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
   auto* mecha = static_cast<uint8_t*>(childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr);
-  if (!mecha || !(*reinterpret_cast<uint32_t*>(mecha + 0x3D4) & 0x80)) return;
-  // Like in battle, (0, 0, -1) relative to Altina: one unit behind her (yaw in radians).
-  const auto* a = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xDC);
-  const auto* r = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xEC);
-  auto* m = reinterpret_cast<float*>(mecha + 0xDC);
-  const float yaw = r[1];
-  m[0] = a[0] - sinf(yaw) * 1.0f;
-  m[1] = a[1];
-  m[2] = a[2] - cosf(yaw) * 1.0f;
-  memcpy(mecha + 0xEC, r, 12);
+  if (!mecha || !HolderScript(mecha)) return;
+  g_lastMecha = mecha;
+  if (mecha != s_mecha) {
+    s_mecha = mecha;
+    s_visibleSince = 0;
+  }
+  auto* flags = reinterpret_cast<uint32_t*>(mecha + 0x3D4);
+
+  if (*flags & 0x80) {
+    // Hidden: one unit behind Altina, like in battle (yaw in radians).
+    s_visibleSince = 0;
+    const auto* a = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xDC);
+    const auto* r = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xEC);
+    auto* m = reinterpret_cast<float*>(mecha + 0xDC);
+    m[0] = a[0] - sinf(r[1]);
+    m[1] = a[1];
+    m[2] = a[2] - cosf(r[1]);
+    memcpy(mecha + 0xEC, r, 12);
+    return;
+  }
+  // Made visible by Altina's attack: its own blow runs in parallel (its own animation slot),
+  // then it is hidden again after 1.3 s.
+  if (!s_visibleSince) {
+    s_visibleSince = GetTickCount() | 1;
+    bool ok = game::RunActorAni(mecha, "AniBtlAttack", 0);
+    Log("mecha: blow %s", ok ? "played" : "failed");
+  } else if (GetTickCount() - s_visibleSince > 1300) {
+    *flags |= 0x80 | 0x20;
+    s_visibleSince = 0;
+  }
 }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {

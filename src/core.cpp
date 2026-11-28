@@ -242,6 +242,7 @@ void Tick() {
       else s_nextTry = GetTickCount() + 1000;
     }
     if (id == 22 && actor == s_doneFor) anipatch::TickMecha(actor);
+    else anipatch::HideMechaIfShown();
   }
 
   // Heartbeat: proves in the log that this loop keeps running.
