@@ -45,6 +45,14 @@ void NotifyUi() {
 
 game::Party BuildTeam() { return game::Sanitize(g_cfg.team); }
 
+// New 3D models stream their textures for a few seconds: opening the formation menu right
+// away shows them invisible / white. The window says so until it is done.
+DWORD g_modelsReadyAt = 0;
+void MarkModelsLoading() {
+  g_modelsReadyAt = GetTickCount() + 3000;
+  g_snap.modelsLoading = true;
+}
+
 // After the player applied a formation: free the actors nobody needs any more (formation
 // changed many times in one zone = no pile-up of models).
 void ReleaseUnneeded() {
@@ -80,7 +88,9 @@ void WriteMine() {
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = true;
   hook::RefreshFieldActors();  // new members get their 3D actor now, no zone change needed
+  hook::EnsureLeaderInParty(g_lastWritten);
   ReleaseUnneeded();
+  MarkModelsLoading();
   Log("wrote player party: %ls | reserve: %ls", TeamToString(g_lastWritten).c_str(),
       TeamToString(game::ReadReserve()).c_str());
 }
@@ -92,7 +102,9 @@ bool WriteGame() {
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = false;
   hook::RefreshFieldActors();
+  hook::EnsureLeaderInParty(g_lastWritten);
   ReleaseUnneeded();
+  MarkModelsLoading();
   Log("restored game party: %ls | reserve: %ls", IdsToString(g_snap.gameParty).c_str(),
       IdsToString(g_gameReserve).c_str());
   return true;
@@ -227,6 +239,11 @@ void Tick() {
       Log("battle animations for field leader %u: %s", id, ok ? "loaded" : "failed");
       s_loadedFor = actor;
     }
+  }
+
+  if (g_snap.modelsLoading && static_cast<LONG>(GetTickCount() - g_modelsReadyAt) >= 0) {
+    g_snap.modelsLoading = false;
+    changed = true;
   }
 
   g_snap.current = game::ReadParty();

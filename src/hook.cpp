@@ -66,6 +66,23 @@ bool InstallPartyActorHook() {
 
 void SetPreload(const game::Party& ids) { g_preload = ids; }
 
+bool EnsureLeaderInParty(const game::Party& party) {
+  constexpr uintptr_t kChangeLeader = 0x555980;  // thiscall(field, u16 id), ret 4
+  static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x66, 0x39, 0x81, 0x48, 0x61};
+  using ChangeLeaderFn = void(__fastcall*)(void* field, void* edx, uint32_t id);
+  if (!g_installed || party.empty() ||
+      memcmp(reinterpret_cast<void*>(kChangeLeader), kPrologue, sizeof(kPrologue)) != 0)
+    return false;
+  auto* field = static_cast<uint8_t*>(game::FieldObject());
+  if (!field) return false;
+  const uint16_t leader = *reinterpret_cast<uint16_t*>(field + 0x6148);
+  for (size_t i = 0; i < party.size() && i < 4; ++i)
+    if (party[i] == leader) return false;  // already one of the active members
+  Log("controlled character %u not in the active members: control goes to %u", leader, party[0]);
+  reinterpret_cast<ChangeLeaderFn>(kChangeLeader)(field, nullptr, party[0]);
+  return true;
+}
+
 int ReleaseActorsExcept(const game::Party& keep) {
   // Field::releaseCharacter(actor): thiscall, 1 stack argument.
   constexpr uintptr_t kReleaseCharacter = 0x553640;

@@ -16,7 +16,8 @@ struct Snapshot {
   bool mineActive = false;  // the party in memory is the one the mod wrote
   bool priorityMine = false;
   bool actorHook = false;  // the formation and the story's party are kept loaded on the map
-  bool fieldStale = false; // active members not on the current map yet: change zone
+  bool fieldStale = false;
+  bool modelsLoading = false;  // just applied: textures still streaming (menu would show white) // active members not on the current map yet: change zone
   bool safeMode = false;   // previous session crashed: nothing automatic until the player acts
   game::Party current;     // party as it is in memory right now
   game::Party gameParty;   // last party chosen by the game itself

@@ -95,7 +95,9 @@ void Refresh() {
     for (auto id : s.gameParty)
       if (std::find(s.current.begin(), s.current.end(), id) == s.current.end()) absent.push_back(id);
   std::wstring msg = s.message;
-  if (s.fieldStale)
+  if (s.modelsLoading)
+    msg = L"⏳ Chargement des modèles… attends un instant avant d'ouvrir le menu formation.";
+  else if (s.fieldStale)
     msg = L"➜ Change de zone (porte, sortie de carte) pour que ton équipe apparaisse sur le terrain.";
   if (!absent.empty())
     msg += L"\n⚠ L'histoire attend " + TeamToString(absent) +

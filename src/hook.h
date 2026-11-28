@@ -18,6 +18,11 @@ void SetPreload(const game::Party& ids);
 // Returns false when there is no field (title screen, loading...).
 bool RefreshFieldActors();
 
+// If the controlled character is not one of the active members (first 4), hands control to
+// the first member, with the game's own ChangeLeader (0x555980, used by its party menus).
+// Without this the field switch key does nothing (it looks for the leader in the party).
+bool EnsureLeaderInParty(const game::Party& party);
+
 // Releases (game's own releaseCharacter, 0x553640) the party actors of characters not in
 // `keep`. Never touches scene actors, the controlled character or the camera targets.
 // Main thread only, call it right after the player applied a formation. Returns the count.
