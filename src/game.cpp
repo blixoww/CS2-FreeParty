@@ -304,6 +304,45 @@ const uint8_t* ReachRecord(uint16_t id) {
 }
 }  // namespace
 
+namespace {
+// What the game adds when an attack lands (0x538B00, after the state change): a hit spark on
+// the monster's side facing the attacker, the stun effect when stunned, a camera shake and
+// the pad vibration.
+void HitFeedback(uint8_t* m, const float* attacker, int state, bool strong) {
+  auto* game = Obj();
+  const auto* q = reinterpret_cast<const float*>(m + 0xDC);
+  const float radius = *reinterpret_cast<const float*>(m + 0x2AC);
+  const float height = *reinterpret_cast<const float*>(m + 0x2A8);
+  float dx = attacker[0] - q[0], dz = attacker[2] - q[2];
+  const float len = sqrtf(dx * dx + dz * dz);
+  if (len > 0.001f) { dx /= len; dz /= len; }
+  auto jitter = [] { return (static_cast<float>(rand() % 201) - 100.0f) / 1000.0f; };  // +-0.1
+  float pos[3] = {q[0] + dx * radius * 0.5f + jitter(), q[1] + height * 0.5f + jitter(),
+                  q[2] + dz * radius * 0.5f + jitter()};
+  float scale[3] = {0.3f, 0.3f, 0.3f};
+
+  using Getter = void*(__cdecl*)();
+  using PlayEffect = void*(__thiscall*)(void* mgr, void*, void*, float* pos, void*, float* scale, void* effect,
+                                        void*, void*, void*, void*, void*, void*, void*);
+  using Shake = void(__thiscall*)(void* camera, float, float, float, float, float);
+  using Vibrate = void(__thiscall*)(void* game, int kind, int);
+  void* effects = reinterpret_cast<Getter>(0x533600)();
+  void* spark = *reinterpret_cast<void**>(game + 0x1057B8);
+  void* stunned = *reinterpret_cast<void**>(game + 0x1057C8);
+  if (effects && spark)
+    reinterpret_cast<PlayEffect>(0x5283E0)(effects, nullptr, nullptr, pos, nullptr, scale, spark, nullptr, nullptr,
+                                          nullptr, nullptr, nullptr, nullptr, nullptr);
+  if (effects && stunned && (state == 6 || state == 8))
+    reinterpret_cast<PlayEffect>(0x5283E0)(effects, nullptr, nullptr, pos, nullptr, nullptr, stunned, nullptr,
+                                          nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
+  if (void* camera = reinterpret_cast<Getter>(0x5335F0)()) {
+    if (strong) reinterpret_cast<Shake>(0x4DB220)(camera, 0.1f, 0.2f, 0.1f, 0.0f, 0.2f);
+    else reinterpret_cast<Shake>(0x4DB220)(camera, 0.05f, 0.05f, 0.05f, 0.0f, 0.1f);
+  }
+  reinterpret_cast<Vibrate>(0x5828C0)(game, strong ? 3 : 1, 0);
+}
+}  // namespace
+
 bool HitFieldMonster(void* monster, uint16_t attackerId) {
   auto* m = static_cast<uint8_t*>(monster);
   auto* field = static_cast<uint8_t*>(FieldObject());
@@ -377,6 +416,7 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
     }
   }
   if (!*what) return false;
+  HitFeedback(m, p, state, state == 6 || state == 8 || !state);
   if (state) {
     *reinterpret_cast<uint16_t*>(m + 0x99A) = static_cast<uint16_t>(state);
     reinterpret_cast<SetState>(0x501590)(m, state, 1);
