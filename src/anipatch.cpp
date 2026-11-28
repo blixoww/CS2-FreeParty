@@ -286,12 +286,19 @@ void TickMecha(void* altina) {
     return;
   }
   // Made visible by Altina's attack: its own blow runs in parallel (its own animation slot),
-  // then it is hidden again after 1.3 s.
-  if (!s_visibleSince) {
+  // then it is hidden again after 1.1 s. A new attack while it is still visible replays the
+  // blow and restarts the delay (only then is Altina's current function looked at).
+  static uint32_t s_lastFn = 0xFFFFFFFF;
+  auto* slot0 = static_cast<uint8_t*>(altina) + 0x4B8;
+  uint32_t fn = *reinterpret_cast<uint32_t*>(slot0 + 0x74);
+  bool newAttack = s_visibleSince && fn != s_lastFn &&
+                   static_cast<int>(fn) == FunctionIndex(*reinterpret_cast<void**>(slot0 + 0x64), "AniFieldAttack");
+  s_lastFn = fn;
+  if (!s_visibleSince || newAttack) {
     s_visibleSince = GetTickCount() | 1;
     bool ok = game::RunActorAni(mecha, "AniBtlAttack", 0);
     Log("mecha: blow %s", ok ? "played" : "failed");
-  } else if (GetTickCount() - s_visibleSince > 1300) {
+  } else if (GetTickCount() - s_visibleSince > 1100) {
     *flags |= 0x80 | 0x20;
     s_visibleSince = 0;
   }
