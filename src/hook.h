@@ -11,6 +11,10 @@ namespace hook {
 // Patches the game code. False (and nothing patched) if the bytes are not the expected ones.
 bool InstallPartyActorHook();
 
+// Diagnostics: the game's internal debug printf (0x6B12A0, ~1000 call sites, normally sent
+// nowhere) goes to CS2FreeParty.log. Duplicates are skipped, total capped.
+bool InstallGameDebugLog();
+
 // Characters to keep loaded on every map. Main thread only.
 void SetPreload(const game::Party& ids);
 

@@ -350,6 +350,7 @@ DWORD WINAPI BootThread(LPVOID) {
   if (ok) {
     Log("game version OK");
     bool hooked = hook::InstallPartyActorHook();
+    if (g_cfg.gameDebugLog) hook::InstallGameDebugLog();
     std::lock_guard<std::mutex> lock(g_mu);
     g_snap.actorHook = hooked;
   }

@@ -111,6 +111,7 @@ Config ConfigLoad() {
   c.priorityMine = _wcsicmp(Read(L"General", L"Priority", L"Game").c_str(), L"Mine") == 0;
   c.giveStarterKit = Read(L"General", L"GiveStarterKit", L"1") != L"0";
   c.hideAfterApply = Read(L"General", L"HideAfterApply", L"1") != L"0";
+  c.gameDebugLog = Read(L"General", L"GameDebugLog", L"0") != L"0";
   c.preloadAll = Read(L"General", L"PreloadAll", L"0") != L"0";
   c.copyReanStats = Read(L"General", L"CopyReanStats", L"1") != L"0";
   c.team = TeamFromString(Read(L"General", L"Team"));

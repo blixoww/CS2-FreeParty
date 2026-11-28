@@ -4,6 +4,8 @@
 
 #include <psapi.h>
 
+#include <cstdarg>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -65,6 +67,42 @@ bool InstallPartyActorHook() {
 }
 
 void SetPreload(const game::Party& ids) { g_preload = ids; }
+
+namespace {
+void __cdecl GameDebugPrintf(int level, const char* fmt, ...) {
+  static char last[512];
+  static int lines = 0;
+  if (lines > 5000 || !fmt) return;
+  char buf[512];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(buf, sizeof(buf), fmt, ap);
+  va_end(ap);
+  size_t n = strlen(buf);
+  while (n && (buf[n - 1] == '\n' || buf[n - 1] == '\r')) buf[--n] = 0;
+  if (!n || strcmp(buf, last) == 0) return;
+  memcpy(last, buf, n + 1);
+  ++lines;
+  Log("[jeu %d] %s", level, buf);
+}
+}  // namespace
+
+bool InstallGameDebugLog() {
+  constexpr uintptr_t kDebugPrintf = 0x6B12A0;  // cdecl (level, fmt, ...)
+  static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0xB8, 0x04, 0x40, 0x00, 0x00};
+  auto* target = reinterpret_cast<uint8_t*>(kDebugPrintf);
+  if (memcmp(target, kPrologue, sizeof(kPrologue)) != 0) return false;
+  DWORD old;
+  if (!VirtualProtect(target, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  uint8_t patch[5] = {0xE9};
+  *reinterpret_cast<int32_t*>(patch + 1) =
+      static_cast<int32_t>(reinterpret_cast<uint8_t*>(&GameDebugPrintf) - (target + 5));
+  memcpy(target, patch, 5);
+  VirtualProtect(target, 5, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), target, 5);
+  Log("game debug log redirected to this file");
+  return true;
+}
 
 bool ChangeLeader(uint16_t id) {
   constexpr uintptr_t kChangeLeader = 0x555980;  // thiscall(field, u16 id), ret 4

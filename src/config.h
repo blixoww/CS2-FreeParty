@@ -11,7 +11,8 @@ struct Config {
   unsigned hotkey = 0x77;     // VK_F8
   bool priorityMine = false;  // false: the game decides the party (default)
   bool giveStarterKit = true;
-  bool hideAfterApply = true;  // the window hides and the game comes back after "Appliquer"
+  bool hideAfterApply = true;
+  bool gameDebugLog = false;  // diagnostics: the game's own debug messages go to the log  // the window hides and the game comes back after "Appliquer"
   // Characters kept loaded (3D actor) on every map: always the formation and the story's
   // party; preloadAll adds every playable character (heavy: lag, late textures).
   bool preloadAll = false;
