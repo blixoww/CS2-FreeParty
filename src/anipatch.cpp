@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <cmath>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -185,7 +186,10 @@ bool PatchAltina(const Script& live) {
   seq.insert(seq.end(), kPlay2.begin(), kPlay2.end());
   Replace(&attack, kPlay0, seq);
   if (attack.empty() || attack.back() != 0x01) return false;
-  attack.insert(attack.end() - 1, hide.begin(), hide.end());
+  // Let the mecha finish its blow and its effect before hiding it: wait 600 ms (10 u16).
+  Bytes tail = {0x10, 0x58, 0x02};
+  tail.insert(tail.end(), hide.begin(), hide.end());
+  attack.insert(attack.end() - 1, tail.begin(), tail.end());
   Replace(&attack, kVoiceClotilde, kVoiceAltina);
 
   Bytes load = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130 (first: instant)
@@ -257,8 +261,15 @@ void TickMecha(void* altina) {
   uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
   auto* mecha = static_cast<uint8_t*>(childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr);
   if (!mecha || !(*reinterpret_cast<uint32_t*>(mecha + 0x3D4) & 0x80)) return;
-  memcpy(mecha + 0xDC, static_cast<uint8_t*>(altina) + 0xDC, 12);
-  memcpy(mecha + 0xEC, static_cast<uint8_t*>(altina) + 0xEC, 12);
+  // Like in battle, (0, 0, -1) relative to Altina: one unit behind her (yaw in radians).
+  const auto* a = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xDC);
+  const auto* r = reinterpret_cast<const float*>(static_cast<uint8_t*>(altina) + 0xEC);
+  auto* m = reinterpret_cast<float*>(mecha + 0xDC);
+  const float yaw = r[1];
+  m[0] = a[0] - sinf(yaw) * 1.0f;
+  m[1] = a[1];
+  m[2] = a[2] - cosf(yaw) * 1.0f;
+  memcpy(mecha + 0xEC, r, 12);
 }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
