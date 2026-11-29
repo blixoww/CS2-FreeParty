@@ -224,12 +224,10 @@ Une fonction de script longue et bloquante sur le terrain casse la logique de d�
 **Solution :** script d'Altina court, mecha **piloté en parallèle par le mod**
 (`TickMecha`) :
 
-- quand il devient visible, le mod lance son `AniBtlAttack` dans son propre emplacement ;
-- il est masqué 1,1 s plus tard (drapeaux `0x80 | 0x20`) ;
-- une **nouvelle attaque** pendant qu'il est visible relance le coup. Elle est détectée par
-  la fonction courante d'Altina (emplacement 0 `+0x74`) qui repasse sur `AniFieldAttack`.
-  Elle est ignorée pendant les 0,4 premières secondes, sinon elle **coupait** le coup qui
-  venait de commencer (régression vue en jeu).
+- quand une attaque d'Altina commence, le mod replace le mecha et lance son `AniBtlAttack`
+  dans son propre emplacement ;
+- il est masqué 1,1 s plus tard (drapeaux `0x80 | 0x20`), ou dès qu'Altina s'éloigne une fois
+  l'attaque finie (voir 4.6).
 
 ### 4.5 L'orientation
 
@@ -243,6 +241,30 @@ d'Altina. Deux causes :
 2. **Le mauvais moment.** Altina pivote vers l'ennemi **juste avant** de frapper. Le mecha est
    donc replacé à l'instant même où il apparaît, et tourné vers la cible choisie par le moteur
    (`field+0x615C`) s'il y en a une, comme dans `0x540220`.
+
+### 4.6 Attaques répétées, sprint et paquet déchargé
+
+Trois problèmes sont apparus en jouant, une fois tout le reste en place :
+
+- **Le mecha figé après un changement de personnage.** En passant sur un autre personnage
+  puis en revenant sur Altina, le mecha apparaissait mais ne bougeait plus. Le journal montrait
+  pourtant son coup lancé : le jeu avait **déchargé son paquet de combat**, et son coup n'avait
+  plus de clip à jouer. Le mod ne le préparait qu'une fois par mecha ; il le prépare maintenant
+  **chaque fois qu'Altina redevient contrôlée**.
+- **Le mecha « plus loin » en spammant l'attaque.** Ma première détection d'une nouvelle
+  attaque regardait la fonction courante d'Altina (emplacement 0 `+0x74`), avec un délai de
+  0,4 s pour ne pas couper le premier coup. Or une attaque relancée pendant qu'elle tourne
+  **reste dans la même fonction**, elle repart simplement du début : rien n'était vu, le mecha
+  réapparaissait là où Altina était au coup précédent, sans frapper. La détection suit
+  maintenant la **position dans le script** (emplacement 0 `+0x68`, déduite du code des
+  gestionnaires d'instructions) pendant l'état d'attaque `0x66` : si elle revient en arrière,
+  c'est une relance. Le journal l'a confirmé : un coup du mecha par attaque, sans doublon.
+- **Altina qui « court dans le vide ».** Son attaque reprend celle de Clotilde, qui joue le
+  clip `FIELD_ATTACK`, qu'Altina n'a pas (même problème que Crow, section 5). Le moteur arrête
+  bien le déplacement, mais faute de nouveau clip elle gardait son animation : à l'arrêt ça ne
+  se voyait pas, en sprint elle courait sur place. Elle joue maintenant son clip de combat
+  `BTL_ATTACK`. Le mecha disparaît aussi dès qu'elle s'éloigne de plus de 2,5 unités une fois
+  l'attaque finie, pour ne pas rester sur son chemin.
 
 ---
 

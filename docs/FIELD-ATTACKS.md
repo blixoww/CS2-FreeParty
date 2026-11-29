@@ -219,12 +219,10 @@ A long, blocking script function on the field breaks the movement logic.
 **Solution:** a short script for Altina, and the mecha **driven in parallel by the mod**
 (`TickMecha`):
 
-- when it becomes visible, the mod starts its `AniBtlAttack` in its own slot;
-- it is hidden 1.1 s later (flags `0x80 | 0x20`);
-- a **new attack** while it is visible replays the strike. It is detected through Altina's
-  current function (slot 0 `+0x74`) switching back to `AniFieldAttack`. It is ignored during the
-  first 0.4 seconds, otherwise it **cut** the strike that had just started (a regression seen in
-  game).
+- when one of Altina's attacks starts, the mod puts the mecha back in place and starts its
+  `AniBtlAttack` in its own slot;
+- it is hidden 1.1 s later (flags `0x80 | 0x20`), or as soon as Altina moves away once the
+  attack is over (see 4.6).
 
 ### 4.5 Orientation
 
@@ -236,6 +234,29 @@ The mecha was sometimes askew and, above all, **did not turn** with Altina's fac
 2. **The wrong moment.** Altina turns towards the enemy **right before** striking. So the mecha
    is placed again at the very moment it appears, and turned towards the target picked by the
    engine (`field+0x615C`) when there is one, as in `0x540220`.
+
+### 4.6 Repeated attacks, sprint and an unloaded package
+
+Three problems showed up while playing, once everything else was in place:
+
+- **The mecha frozen after switching characters.** After switching to another character and
+  back to Altina, the mecha appeared but no longer moved. The log still showed its strike being
+  started: the game had **unloaded its battle package**, so its strike had no clip to play. The
+  mod only prepared it once per mecha; it now prepares it **every time Altina becomes the
+  controlled character again**.
+- **The mecha "further away" when spamming the attack.** My first detection of a new attack
+  looked at Altina's current function (slot 0 `+0x74`), with a 0.4 s delay so as not to cut the
+  first strike. But an attack restarted while it is running **stays in the same function**, it
+  just starts over: nothing was seen, and the mecha showed up again where Altina stood at the
+  previous strike, without striking. The detection now follows the **script position** (slot 0
+  `+0x68`, deduced from the instruction handlers' code) during the attack state `0x66`: if it
+  goes back, that is a restart. The log confirmed it: one mecha strike per attack, no duplicate.
+- **Altina "running on thin air".** Her attack is based on Clotilde's, which plays the
+  `FIELD_ATTACK` clip, which Altina does not have (same problem as Crow, section 5). The engine
+  does stop the movement, but with no new clip she kept her animation: standing still it did not
+  show, while sprinting she ran on the spot. She now plays her battle clip `BTL_ATTACK`. The
+  mecha also disappears as soon as she moves more than 2.5 units away once the attack is over,
+  so it does not stand in her way.
 
 ---
 
