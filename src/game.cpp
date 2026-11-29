@@ -547,6 +547,31 @@ int EnsureEnemyWeapons() {
   return added;
 }
 
+int EnsureModelFixes() {
+  constexpr size_t kRec = 0x34;
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108308);
+  if (!table || !Readable(table + 0x20, 8)) return -1;
+  const uint32_t n = *reinterpret_cast<uint32_t*>(table + 0x20) & 0x7FFFFFFF;
+  uint8_t* recs = *reinterpret_cast<uint8_t**>(table + 0x24);
+  if (!n || n > 8192 || !Readable(recs, n * kRec)) return -1;
+  int changed = 0;
+  for (const auto& f : kModelFixes) {
+    for (uint32_t i = 0; i < n; ++i) {
+      uint8_t* r = recs + i * kRec;
+      if (*reinterpret_cast<uint16_t*>(r) != f.id) continue;
+      auto* model = reinterpret_cast<uint32_t*>(r + 8);
+      const char* s = GameString(*model);
+      if (*model && Readable(s, 1) && strcmp(s, f.from) == 0) {
+        *model = ForeignString(f.to);
+        ++changed;
+        Log("field model of char %u: %s -> %s", f.id, f.from, f.to);
+      }
+      break;  // only the first record of the id is used
+    }
+  }
+  return changed;
+}
+
 bool GiveWeaponIfNone(uint16_t id, uint16_t weapon) {
   if (!Ready() || id >= kMaxCharId || weapon == 0xFFFF) return false;
   auto* equip = reinterpret_cast<uint16_t*>(Obj() + kOffEquip + id * kEquipStride);

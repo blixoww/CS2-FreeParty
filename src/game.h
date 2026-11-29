@@ -145,6 +145,11 @@ int EnsureEnemyCrafts();
 // record, outside the game's array, is put in the index. Main thread only.
 int EnsureEnemyWeapons();
 
+// Applies kModelFixes to the name table, t_name: [game+0x108308] +0x20/+0x24, 0x34 bytes, u16
+// id at +0, model at +8; the lookup by id (0x51B3C0) returns the first record of the id. Only
+// changes a model that is exactly `from`. Main thread only.
+int EnsureModelFixes();
+
 // Puts weapon `weapon` in character `id`'s empty weapon slot. Does nothing if it holds one.
 bool GiveWeaponIfNone(uint16_t id, uint16_t weapon);
 

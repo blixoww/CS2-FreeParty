@@ -156,6 +156,7 @@ void Tick() {
       }
       game::EnsureEnemyCrafts();
       game::EnsureEnemyWeapons();
+      game::EnsureModelFixes();
     }
   }
 

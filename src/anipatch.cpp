@@ -264,7 +264,19 @@ bool PatchBattleAttack(const Script& live, const char* script) {
     if (z == std::string::npos || z + 2 > init.size()) return false;
     end = z + 2;
   }
-  Bytes load(init.begin() + a, init.begin() + end);
+  Bytes load;
+  // McBurn and Duvalie load their attack effects ("27 0A FE FF <slot> <file>", 130 = the one
+  // the field attack plays) at the start of their Init, which the field does not run: copied
+  // in front (only the loads, not McBurn's aura that follows). Crow's block is left as it was.
+  if (strcmp(script, "npc018") != 0) {
+    for (size_t e = Find(init, {0x27, 0x0A, 0xFE, 0xFF}); e != std::string::npos && e < a;
+         e = Find(init, {0x27, 0x0A, 0xFE, 0xFF}, e + 1)) {
+      size_t z = Find(init, {0x00}, e + 5);
+      if (z == std::string::npos || z > a) break;
+      load.insert(load.end(), init.begin() + e, init.begin() + z + 1);
+    }
+  }
+  load.insert(load.end(), init.begin() + a, init.begin() + end);
   load.push_back(0x01);
 
   // Rename the unused test function in the loaded script, then point it at the new code.

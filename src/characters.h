@@ -78,11 +78,12 @@ struct CraftDef {
 };
 
 inline constexpr CraftDef kEnemyCrafts[] = {
-    // McBurn (27): bases Blue Lullaby (magic craft with an ailment), Ragna Bringer (S-craft)
+    // McBurn (27): bases Blue Lullaby (magic, area to place), Ethereal Edge (magic line),
+    // Ragna Bringer (S-craft)
     {660, 27, 241, "AniBtlCraft00", "Flames of Judgment",
      "[Magic Attack (Set) - Area (L) - Burn (50%)]\n(Class S) Raises pillars of flame from the depths. Unbalance+20%.",
-     31, 100, 8, 2, 140, 15, 50, 3, 40, 20},
-    {661, 27, 241, "AniBtlCraft01", "Hellhounds",
+     10, 8, 8, 2, 140, 15, 50, 3, 40, 20},
+    {661, 27, 301, "AniBtlCraft01", "Hellhounds",
      "[Magic Attack (Set) - Line (M) - Burn (25%)]\n(Class S) Summons hounds of blazing flame. Unbalance+20%.",
      11, 100, 3, 2, 150, 15, 25, 3, 50, 20},
     {676, 27, 616, "AniBtlSCraft00", "Incandescent Hellfire",
@@ -122,6 +123,16 @@ inline constexpr WeaponDef kEnemyWeapons[] = {
      "[STR+1165/RNG+2/Crit+5%/Causes Faint (5%)]\nThe blade of the Stahlritter's head knight, swift as light."},
     {2401, 27, 1814, "Gehenna Ember",  // as Angelica's Purity Fist
      "[STR+1155/RNG+1/Crit+5%/Causes Faint (5%)]\nThe bare hand of Enforcer No. I, wreathed in flames of Gehenna."},
+};
+
+// Field model fixes (t_name): the first name record of the id is the one the field uses.
+struct ModelFix {
+  uint16_t id;
+  const char* from;
+  const char* to;
+};
+inline constexpr ModelFix kModelFixes[] = {
+    {29, "C_NPC073_C00", "C_NPC073"},  // Duvalie: her armour, as in battle (her clips are for it)
 };
 
 inline const CharInfo* FindChar(uint16_t id) {
