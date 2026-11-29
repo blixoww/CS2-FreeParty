@@ -454,19 +454,24 @@ namespace {
 // --- links (McBurn, Duvalie) ---------------------------------------------------------------
 // Their scripts (boss scripts) have no link animation, so links had nothing to play. Crow's
 // only use common things (BTL_ATTACK / BTL_MOVE / BTL_WAIT clips, generic effects and nodes,
-// other link functions called by name): copied, with their own attack voice. The names go in
-// the place of unused test functions (name strings rewritten, name table entries moved; the
-// name table holds 16-bit offsets, so names must stay inside the script).
+// other link functions called by name): copied, with their own attack voice. But jumps in
+// these scripts are absolute offsets in their own file: Crow's Chase and RushDamage, which
+// jump, crashed once copied (call to address 1 in a rush). Those two point instead to the
+// character's own code (its attack, and the damage function of an attack), whose jumps are
+// valid in its script. The names go in the place of unused test functions (name strings
+// rewritten, name table entries moved; 16-bit offsets: names must stay inside the script).
 struct LinkTarget {
   const char* script;
+  const char* chase;       // own function used as AniBtlLinkChase
+  const char* rushDamage;  // own function used as AniBtlLinkRushDamage
   const char* tests[14];
 };
 const LinkTarget kLinkTargets[] = {
-    {"npc071",
+    {"npc071", "AniBtlAttack", "AniBtlAttack_Damage",
      {"AniWait_Test1", "AniWait_Test2", "AniWait_Test3", "AniBtlWait_Test1", "AniBtlWait_Test2", "AniBtlWait_Test3",
       "_AniWait_Test1", "_AniWait_Test2", "_AniWait_Test3", "_AniBtlWait_Test1", "_AniBtlWait_Test2",
       "_AniBtlWait_Test3", "Aniippann_Test", "_Aniippann_Test"}},
-    {"npc073",
+    {"npc073", "AniBtlAttack", "AniBtlCraft03_Damage",
      {"AniWait_Test1", "AniBtlWait_Test1", "AniBtlSCraft00_MotisionTest", "AniBtlSCraft00_MotisionTest2",
       "_AniWait_Test1", "_AniBtlWait_Test1", "_AniBtlSCraft00_MotisionTest", "_AniBtlSCraft00_MotisionTest2"}},
 };
@@ -488,8 +493,19 @@ bool PatchLinks(const Script& live, const LinkTarget& t) {
   size_t v = Find(ownAttack, voiceOp);
   if (v == std::string::npos || v + 8 > ownAttack.size()) return false;
   const Bytes voice(ownAttack.begin() + v + 4, ownAttack.begin() + v + 8);
+  auto aliasOf = [&](const char* fn) -> const char* {
+    if (strcmp(fn, "AniBtlLinkChase") == 0) return t.chase;
+    if (strcmp(fn, "AniBtlLinkRushDamage") == 0) return t.rushDamage;
+    return nullptr;
+  };
+  for (const char* fn : kLinkFunctions)
+    if (aliasOf(fn) && FindFunction(live, aliasOf(fn)) < 0) return false;
   std::vector<Bytes> bodies;
   for (const char* fn : kLinkFunctions) {
+    if (aliasOf(fn)) {
+      bodies.emplace_back();  // not copied: see aliasOf
+      continue;
+    }
     Bytes b = Body(crow, fn);
     if (b.empty()) return false;
     for (size_t i = Find(b, voiceOp); i != std::string::npos && i + 8 <= b.size(); i = Find(b, voiceOp, i + 8))
@@ -554,8 +570,13 @@ bool PatchLinks(const Script& live, const LinkTarget& t) {
     wsprintfA(spare, "_fp%u", static_cast<unsigned>(k));
     setName(slots[n + k].index, spareAt[k], spare);
   }
-  for (size_t k = 0; k < n; ++k)
-    if (!Redirect(live, kLinkFunctions[k], bodies[k])) return false;
+  for (size_t k = 0; k < n; ++k) {
+    if (const char* own = aliasOf(kLinkFunctions[k])) {
+      *Entry(live, FindFunction(live, kLinkFunctions[k])) = *Entry(live, FindFunction(live, own));
+    } else if (!Redirect(live, kLinkFunctions[k], bodies[k])) {
+      return false;
+    }
+  }
   return true;
 }
 
@@ -571,7 +592,8 @@ void OnScriptLoaded(void* actor, const char* name) {
       return;
     if (FindFunction(live, "AniBtlLinkChase") >= 0) return;  // already done
     const bool ok = PatchLinks(live, t);
-    Log("links: %s %s", t.script, ok ? "given Crow's link animations" : "NOT patched (layout not as expected)");
+    Log("links: %s %s", t.script, ok ? "given link animations (Crow's, chase and rush damage its own)"
+                                         : "NOT patched (layout not as expected)");
     return;
   }
 }
