@@ -16,7 +16,7 @@ struct CharInfo {
   uint16_t weapon;      // first CS2-tier weapon of this character
   uint16_t masterQuartz;  // signature master quartz, 0xFFFF = none
   CharGroup group;
-  uint16_t crafts[5];  // base crafts + S-craft (t_magic.tbl), 0 = end; given only if the
+  uint16_t crafts[8];  // base crafts + S-craft (t_magic.tbl), 0 = end; given only if the
                        // character has none (Class VII already has theirs in the data)
   uint8_t range, area;  // battle attack range / area (stat words 16/17), set if still 0
   bool battleAnimsOnField;  // no field animation pack (HS1): load the battle one when leading
@@ -57,8 +57,56 @@ inline constexpr CharInfo kChars[] = {
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
     // dev: no weapon, master quartz, crafts nor party data in the game; their boss record for now.
-    {27, L"McBurn", kNoItem, 3224, kGroupEnemy, {}, 2, 1, false, "npc071", 23},   // Vermillion; data as Crow
-    {29, L"Duvalie", kNoItem, 3225, kGroupEnemy, {}, 2, 1, false, "npc073", 3},   // Murakumo; data as Laura
+    {27, L"McBurn", kNoItem, 3224, kGroupEnemy, {660, 661, 676}, 2, 1, false, "npc071", 23},   // Vermillion; data as Crow
+    {29, L"Duvalie", kNoItem, 3225, kGroupEnemy, {680, 681, 682, 683, 684, 696}, 2, 1, false, "npc073", 3},   // Murakumo; data as Laura
+};
+
+// Crafts the game only has as enemy actions (alnpcNNN.dat): made into party crafts in memory,
+// from a party craft of the same kind (`base`: flags, category, sound...), with the
+// character's own animation function. Names and effects from the enemy actions and from Trails
+// into Reverie, where both are playable.
+struct CraftDef {
+  uint16_t id, chr, base;
+  const char* ani;
+  const char* name;
+  const char* desc;
+  uint8_t shape, range, area, kind;  // kind 1 = physical, 2 = magic
+  uint16_t power;                    // %
+  uint8_t effect, chance, turns;     // effect 45 = none (11 seal, 15 burn, 16 freeze)
+  uint16_t cp;
+  uint8_t unbalance;  // %, 255 = cannot unbalance
+};
+
+inline constexpr CraftDef kEnemyCrafts[] = {
+    // McBurn (27): bases Blue Lullaby (magic craft with an ailment), Ragna Bringer (S-craft)
+    {660, 27, 241, "AniBtlCraft00", "Flames of Judgment",
+     "[Magic Attack (Set) - Area (L) - Burn (50%)]\n(Class S) Raises pillars of flame from the depths. Unbalance+20%.",
+     31, 100, 8, 2, 140, 15, 50, 3, 40, 20},
+    {661, 27, 241, "AniBtlCraft01", "Hellhounds",
+     "[Magic Attack (Set) - Line (M) - Burn (25%)]\n(Class S) Summons hounds of blazing flame. Unbalance+20%.",
+     11, 100, 3, 2, 150, 15, 25, 3, 50, 20},
+    {676, 27, 616, "AniBtlSCraft00", "Incandescent Hellfire",
+     "[Attack - All]\n(Class 4S) A giant explosion that reduces all to nothing.",
+     12, 100, 100, 1, 450, 45, 0, 0, 100, 255},
+    // Duvalie (29): bases Flame Impact (physical craft with an ailment), Ragna Bringer
+    {680, 29, 204, "AniBtlCraft00", "Flame Brand",
+     "[Attack (Set) - Area (L) - Burn (50%)]\n(Class A) Burns foes with a blazing sword technique. Unbalance+10%.",
+     2, 3, 6, 1, 130, 15, 50, 3, 30, 10},
+    {681, 29, 204, "AniBtlCraft01", "Glacial Brand",
+     "[Attack (Set) - Area (L) - Freeze (50%)]\n(Class A) Encases foes in ice with a sword technique. Unbalance+10%.",
+     2, 3, 6, 1, 130, 16, 50, 3, 30, 10},
+    {682, 29, 204, "AniBtlCraft02", "Storm Brand",
+     "[Attack (Set) - Area (L) - Seal (50%)]\n(Class A) Shocks foes with crackling lightning. Unbalance+10%.",
+     2, 3, 6, 1, 130, 11, 50, 3, 30, 10},
+    {683, 29, 204, "AniBtlCraft03", "Swift Slash",
+     "[Attack (Set) - Line (S)]\n(Class B) Closes the gap in an instant. Unbalance+30%.",
+     11, 100, 2, 1, 120, 45, 0, 0, 20, 30},
+    {684, 29, 204, "AniBtlCraft04", "Bladelord Specter",
+     "[Attack - Single]\n(Class S+) A body-split technique learned from the Bladelord. Unbalance+20%.",
+     1, 1, 1, 1, 170, 45, 0, 0, 40, 20},
+    {696, 29, 616, "AniBtlSCraft00", "Prism Caliber",
+     "[Attack - All]\n(Class 4S) Lashes out at unwary foes with divine swiftness.",
+     12, 100, 100, 1, 425, 45, 0, 0, 100, 255},
 };
 
 inline const CharInfo* FindChar(uint16_t id) {

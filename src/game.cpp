@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 
 #include "characters.h"
 #include "log.h"
@@ -327,10 +328,19 @@ namespace {
 // The game's strings are pointers whose low bit says "not mine, never free" (readers use
 // p - (p & 1)). Copies `s` into memory that is never freed and returns it tagged that way.
 uint32_t ForeignString(const char* s) {
+  // Small pool in one 64 KB block (never freed), even addresses so that bit 0 is free.
+  static char* pool = nullptr;
+  static size_t used = 0;
+  constexpr size_t kPool = 0x10000;
   const size_t n = strlen(s) + 1;
-  auto* p = static_cast<char*>(VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-  if (!p) return 0;
+  if (!pool || used + n + 1 > kPool) {
+    pool = static_cast<char*>(VirtualAlloc(nullptr, kPool, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    used = 0;
+    if (!pool || n + 1 > kPool) return 0;
+  }
+  char* p = pool + used;
   memcpy(p, s, n);
+  used = (used + n + 1) & ~static_cast<size_t>(1);
   return reinterpret_cast<uint32_t>(p) | 1;
 }
 
@@ -438,6 +448,57 @@ int EnsurePartyData(uint16_t id, uint16_t donor) {
                      *reinterpret_cast<uint16_t*>(rec + 2) = static_cast<uint16_t>(top + 1);
                    }));
   return missing ? -1 : changed;
+}
+
+int EnsureEnemyCrafts() {
+  constexpr size_t kRec = 0x50;
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x1082EC);
+  if (!table || !Readable(table + 0x20, 8)) return -1;
+  auto* count = reinterpret_cast<uint32_t*>(table + 0x20);
+  auto** data = reinterpret_cast<uint8_t**>(table + 0x24);
+  const uint32_t n = *count & 0x7FFFFFFF;
+  if (!n || n > 4096 || !Readable(*data, n * kRec)) return -1;
+  auto find = [&](uint16_t id) -> const uint8_t* {
+    for (uint32_t i = 0; i < n; ++i)
+      if (*reinterpret_cast<const uint16_t*>(*data + i * kRec) == id) return *data + i * kRec;
+    return nullptr;
+  };
+  std::vector<const CraftDef*> todo;
+  for (const auto& c : kEnemyCrafts)
+    if (!find(c.id) && find(c.base)) todo.push_back(&c);
+  if (todo.empty()) return 0;
+
+  auto* grown = static_cast<uint8_t*>(
+      VirtualAlloc(nullptr, (n + todo.size()) * kRec, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!grown) return -1;
+  memcpy(grown, *data, n * kRec);
+  uint8_t* r = grown + n * kRec;
+  for (const CraftDef* c : todo) {
+    memcpy(r, find(c->base), kRec);
+    auto u16 = [&](size_t off, uint16_t v) { *reinterpret_cast<uint16_t*>(r + off) = v; };
+    auto u32 = [&](size_t off, uint32_t v) { *reinterpret_cast<uint32_t*>(r + off) = v; };
+    u16(0x00, c->id);
+    u16(0x02, c->chr);
+    u16(0x04, static_cast<uint16_t>(c->id % 20));  // order in the craft list
+    u32(0x10, ForeignString(c->name));
+    u32(0x14, ForeignString(c->desc));
+    u32(0x20, c->power);
+    u32(0x2C, c->chance);
+    u32(0x30, c->turns);
+    r[0x38] = c->shape;
+    r[0x39] = c->range;
+    r[0x3A] = c->area;
+    r[0x3B] = c->kind;
+    r[0x3C] = c->effect;
+    u16(0x40, c->cp);
+    u32(0x44, ForeignString(c->ani));
+    r[0x49] = c->unbalance;
+    Log("crafts: %s (%u) added for char %u, from craft %u", c->name, c->id, c->chr, c->base);
+    r += kRec;
+  }
+  *data = grown;
+  *count = static_cast<uint32_t>(n + todo.size()) | 0x80000000;
+  return static_cast<int>(todo.size());
 }
 
 namespace {

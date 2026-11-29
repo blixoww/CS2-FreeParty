@@ -83,7 +83,7 @@ void WriteMine() {
       const game::Kit kit = KitFor(g_cfg, id);
       game::GiveKitIfUnequipped(id, kit);
       game::GiveMasterQuartzIfNone(id, kit.masterQuartz);
-      if (c) game::GiveCraftsIfNone(id, c->crafts, 5);
+      if (c) game::GiveCraftsIfNone(id, c->crafts, 8);
     }
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
     // Characters the game never makes playable: brought up to Rean when below his level.
@@ -153,6 +153,7 @@ void Tick() {
         if (c.battleStatus) game::EnsureBattleStatus(c.id, c.battleStatus);
         if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
       }
+      game::EnsureEnemyCrafts();
     }
   }
 

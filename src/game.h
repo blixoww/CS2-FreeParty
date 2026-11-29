@@ -131,6 +131,13 @@ int EnsureBattleStatus(uint16_t id, const char* key);
 // Returns the number of tables changed, -1 if they are not there yet. Main thread only.
 int EnsurePartyData(uint16_t id, uint16_t donor);
 
+// Adds the crafts of kEnemyCrafts to the craft table, t_magic "magic": [game+0x1082EC]
+// +0x20/+0x24, 0x50 bytes, looked up by id (0x519A80). Layout (loader 0x50E670): +0 id, +2
+// character, +4 order, +0x10 name, +0x14 description, +0x18 flags, +0x1C category (30 craft,
+// 31 S-craft), +0x20 power, +0x2C chance, +0x30 turns, +0x38 shape, range, area, kind, +0x3C
+// effect, +0x40 CP, +0x44 animation function, +0x49 unbalance. Main thread only.
+int EnsureEnemyCrafts();
+
 // A field monster hit by `attackerId`'s field attack, decided as the game does when an attack
 // effect touches one (0x538B00), for the characters whose attack effect has no field
 // collision (Altina, Crow):
