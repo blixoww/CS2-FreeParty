@@ -174,6 +174,8 @@ utilisé sur le terrain et en combat, une copie par acteur. Sur chaque copie de 
 - **Sauvegardes** : une sauvegarde qui contient leurs armes (2400, 2401) ou leurs crafts (660
   et plus) contient des ids que seul le mod connaît. Garde une sauvegarde d'avant leur arrivée
   si tu comptes désinstaller.
+- **Cheval** : ils n'ont aucune animation d'équitation (Crow, Altina et Clotilde non plus). À
+  cheval, le mod passe les rênes au premier membre actif qui sait monter.
 - **Cinématiques** : l'histoire ne les attend jamais. Comme pour tout personnage, le mod donne
   la main au leader prévu par l'histoire pendant les scènes.
 
