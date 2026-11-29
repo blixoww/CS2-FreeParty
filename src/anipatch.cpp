@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <map>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -335,6 +337,198 @@ void PrepareMecha(void* altina) {
   g_mechaDone = mecha;
 }
 }  // namespace
+
+namespace {
+
+// --- riding (McBurn, Duvalie) ----------------------------------------------------------------
+// Their scripts have no riding function and their clip table no RIDE_HORSE clip: after a scene
+// or a battle on horseback, the game put them back in the saddle with nothing to play. A clip
+// is looked up in the script's AnimeClipTable (records of 0x44 bytes: u32 kind, package[32],
+// clip[32], ended by kind 0), and the package holds clips named "<package model>_CLIP_<clip>"
+// that play on any skeleton (McBurn already uses generic packages such as C_NPCX98_EV0): Rean's
+// riding package for McBurn, Laura's for Duvalie, their riding functions copied (none jumps;
+// AniStopHorse's voice line removed).
+// There is no room in the loaded script for new functions, so the script is given a larger copy
+// as soon as the game has read it, before anything runs or points into it: function table and
+// name table moved to the end, the new names written where the old tables were (names are
+// 16-bit offsets: Duvalie's script is 65537 bytes, only its start can hold them).
+struct HorseRecipe {
+  const char* script;
+  const char* donor;
+  const char* package;
+};
+const HorseRecipe kHorse[] = {
+    {"npc071", "ply000", "C_PLY000_HS1"},  // McBurn: Rean's riding
+    {"npc073", "ply003", "C_PLY003_HS1"},  // Duvalie: Laura's
+};
+const char* const kHorseCopied[] = {"AniRideHorse",          "AniWalkHorse",           "AniRunHorse",
+                                    "AniDushHorse",          "AniStopHorse",           "AniEvRideHorseWait",
+                                    "AniEvRideHorseWalk",    "AniEvRideHorseRun",      "AniEvRideHorseStop",
+                                    "AniEvRideHorseTurnRight", "AniEvRideHorseTurnLeft", "AniEvRideHorseRun1"};
+const char* const kHorseClips[] = {"RIDE_HORSE",      "RIDE_HORSE_WALK",      "RIDE_HORSE_RUN",       "RIDE_HORSE_RUN1",
+                                   "RIDE_HORSE_STOP", "RIDE_HORSE_TURN_LEFT", "RIDE_HORSE_TURN_RIGHT"};
+constexpr uintptr_t kGameAlloc = 0x6B14A0;  // cdecl (size, alignment): what the loader uses
+constexpr uintptr_t kGameFree = 0x6B1430;   // cdecl (pointer): what the holder frees it with
+
+Bytes CallTo(const char* fn) {
+  Bytes b = {0x02, 0x0B};
+  const Bytes s = Str(fn);
+  b.insert(b.end(), s.begin(), s.end());
+  return b;
+}
+
+struct Extended {
+  bool ok = false;
+  Bytes original, larger;
+};
+
+Extended BuildHorse(const HorseRecipe& r) {
+  Extended out;
+  Bytes donorBytes;
+  Script own, donor;
+  char path[64];
+  wsprintfA(path, "data\\scripts\\ani\\dat_us\\%s.dat", r.script);
+  if (!LoadDiskScript(path, &out.original, &own)) return out;
+  wsprintfA(path, "data\\scripts\\ani\\dat_us\\%s.dat", r.donor);
+  if (!LoadDiskScript(path, &donorBytes, &donor)) return out;
+  const auto* h = reinterpret_cast<const uint32_t*>(out.original.data());
+  // The old tables, side by side, become the room for the new names.
+  const uint32_t room0 = h[2], room1 = h[4] + 2 * h[5];
+  if (h[2] + h[3] != h[4] || h[3] != 4 * h[5] || room1 > 0xFFFF || room0 < 0x21) return out;
+  if (FindFunction(own, "AniRideHorse") >= 0) return out;  // already able to ride
+
+  std::vector<std::pair<std::string, Bytes>> added;  // new functions
+  for (const char* fn : kHorseCopied) {
+    Bytes b = Body(donor, fn);
+    if (b.empty()) return out;
+    if (b.size() > 40 && b[0] == 0x32 && b[1] == 0x32) {  // voice line first (39 bytes): not theirs
+      if (b[39] != 0x76) return out;
+      b.erase(b.begin(), b.begin() + 39);
+    }
+    added.push_back({fn, b});
+  }
+  Bytes load = {0x24, 0x04, 0xFE, 0xFF};  // load package
+  const Bytes pkg = Str(r.package);
+  load.insert(load.end(), pkg.begin(), pkg.end());
+  load.insert(load.end(), {0x00, 0x01, 0x00});
+  added.push_back({"Ani_HS1_Load", load});
+  // OnChangeSkin (run by the game when the actor gets its look) loads the riding package, as
+  // Rean's does; their own one, if any, still runs after it under another name.
+  Bytes skin = CallTo("Ani_HS1_Load");
+  const int ownSkin = FindFunction(own, "OnChangeSkin");
+  if (ownSkin >= 0) {
+    const Bytes next = CallTo("_fpOnChangeSkin");
+    skin.insert(skin.end(), next.begin(), next.end());
+  }
+  skin.insert(skin.end(), {0x01, 0x00});
+  // AnimeClipTable with the riding clips.
+  Bytes clips = Body(own, "AnimeClipTable");
+  size_t end = 0;
+  while (end + 0x44 <= clips.size() && *reinterpret_cast<const uint32_t*>(clips.data() + end) != 0) end += 0x44;
+  if (clips.empty() || end + 4 > clips.size()) return out;
+  Bytes records;
+  for (const char* clip : kHorseClips) {
+    uint8_t rec[0x44] = {4};
+    memcpy(rec + 4, r.package, strlen(r.package));
+    memcpy(rec + 0x24, clip, strlen(clip));
+    records.insert(records.end(), rec, rec + sizeof(rec));
+  }
+  clips.insert(clips.begin() + end, records.begin(), records.end());
+
+  // Layout: [original][function table][name table][bodies]
+  const uint32_t n = h[5];
+  std::vector<std::string> newNames;
+  for (const auto& a : added) newNames.push_back(a.first);
+  if (ownSkin >= 0) newNames.push_back("_fpOnChangeSkin");
+  else newNames.push_back("OnChangeSkin");
+  const uint32_t total = n + static_cast<uint32_t>(newNames.size());
+  Bytes& big = out.larger;
+  big = out.original;
+  big.resize((big.size() + 3) & ~size_t{3}, 0);
+  const uint32_t funcOff = static_cast<uint32_t>(big.size());
+  const uint32_t nameOff = funcOff + 4 * total;
+  big.resize(nameOff + 2 * total, 0);
+  memcpy(big.data() + funcOff, out.original.data() + h[2], 4 * n);
+  memcpy(big.data() + nameOff, out.original.data() + h[4], 2 * n);
+  auto entry = [&](uint32_t i) { return reinterpret_cast<uint32_t*>(big.data() + funcOff + 4 * i); };
+  auto nameAt = [&](uint32_t i) { return reinterpret_cast<uint16_t*>(big.data() + nameOff + 2 * i); };
+  auto append = [&](const Bytes& body) {
+    while (big.size() % 4) big.push_back(0);
+    const uint32_t at = static_cast<uint32_t>(big.size());
+    big.insert(big.end(), body.begin(), body.end());
+    big.insert(big.end(), 8, 0);
+    return at;
+  };
+  // New names in the old tables' room.
+  memset(big.data() + room0, 0, room1 - room0);
+  uint32_t cursor = room0;
+  for (uint32_t k = 0; k < newNames.size(); ++k) {
+    const std::string& s = newNames[k];
+    if (cursor + s.size() + 1 > room1) {
+      out.larger.clear();
+      return out;
+    }
+    memcpy(big.data() + cursor, s.c_str(), s.size() + 1);
+    *nameAt(n + k) = static_cast<uint16_t>(cursor);
+    cursor += static_cast<uint32_t>(s.size() + 1);
+  }
+  for (uint32_t k = 0; k < added.size(); ++k) *entry(n + k) = append(added[k].second);
+  const uint32_t skinIndex = n + static_cast<uint32_t>(added.size());
+  if (ownSkin >= 0) {
+    *entry(skinIndex) = *entry(static_cast<uint32_t>(ownSkin));  // _fpOnChangeSkin = the old one
+    *entry(static_cast<uint32_t>(ownSkin)) = append(skin);
+  } else {
+    *entry(skinIndex) = append(skin);
+  }
+  const int clipIndex = FindFunction(own, "AnimeClipTable");
+  *entry(static_cast<uint32_t>(clipIndex)) = append(clips);
+  auto* nh = reinterpret_cast<uint32_t*>(big.data());
+  nh[2] = funcOff;
+  nh[3] = 4 * total;
+  nh[4] = nameOff;
+  nh[5] = total;
+  out.ok = true;
+  return out;
+}
+
+}  // namespace
+
+void* OnScriptFileRead(void* holder, const char* path, void* data) {
+  if (!holder || !path || !data) return data;
+  const HorseRecipe* r = nullptr;
+  const size_t lp = strlen(path);
+  for (const auto& h : kHorse) {
+    char tail[24];
+    wsprintfA(tail, "/%s.dat", h.script);
+    const size_t lt = strlen(tail);
+    if (lp >= lt && _stricmp(path + lp - lt, tail) == 0) r = &h;
+  }
+  if (!r) return data;
+  static std::mutex lock;
+  static std::map<std::string, Extended> built;
+  std::lock_guard<std::mutex> guard(lock);
+  auto it = built.find(r->script);
+  if (it == built.end()) {
+    it = built.emplace(r->script, BuildHorse(*r)).first;
+    Log("riding: %s %s", r->script, it->second.ok ? "copy with riding animations ready" : "NOT prepared (layout not as expected)");
+  }
+  const Extended& e = it->second;
+  // Only a script that is exactly the file (nothing has run yet).
+  if (!e.ok || memcmp(data, e.original.data(), e.original.size()) != 0) return data;
+  auto* holderBytes = static_cast<uint8_t*>(holder);
+  auto** slotData = reinterpret_cast<void**>(holderBytes + 0xB4);
+  auto** slotData2 = reinterpret_cast<void**>(holderBytes + 0xB8);
+  if (*slotData != data) return data;
+  using AllocFn = void*(__cdecl*)(uint32_t, uint32_t);
+  using FreeFn = void(__cdecl*)(void*);
+  void* bigger = reinterpret_cast<AllocFn>(kGameAlloc)(static_cast<uint32_t>(e.larger.size()), 1);
+  if (!bigger) return data;
+  memcpy(bigger, e.larger.data(), e.larger.size());
+  *slotData = bigger;
+  if (*slotData2 == data) *slotData2 = bigger;
+  reinterpret_cast<FreeFn>(kGameFree)(data);
+  return bigger;
+}
 
 int FunctionIndex(const void* scriptBase, const char* name) {
   Script s;

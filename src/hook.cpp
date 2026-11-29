@@ -87,6 +87,44 @@ uint32_t __fastcall LoadHook(void* actor, void* edx, const char* name, uint32_t 
 }
 }  // namespace
 
+namespace {
+// ScriptHolder::Load(path, a, b), thiscall, ret 0xC (0x5E24A0): reads an animation script file
+// into the holder (+0xB4). Prologue: 55 / 8B EC / 6A FF (5 bytes) -> jmp.
+constexpr uintptr_t kReadAniScript = 0x5E24A0;
+const uint8_t kReadPrologue[5] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
+using ReadFn = void*(__fastcall*)(void* holder, void* edx, const char* path, uint32_t a, uint32_t b);
+ReadFn g_readOriginal = nullptr;
+
+void* __fastcall ReadHook(void* holder, void* edx, const char* path, uint32_t a, uint32_t b) {
+  void* data = g_readOriginal(holder, edx, path, a, b);
+  return data ? anipatch::OnScriptFileRead(holder, path, data) : data;
+}
+
+bool InstallScriptReadHook() {
+  auto* target = reinterpret_cast<uint8_t*>(kReadAniScript);
+  if (memcmp(target, kReadPrologue, sizeof(kReadPrologue)) != 0) {
+    Log("script read hook: unexpected bytes at 0x%08X, not installed", static_cast<unsigned>(kReadAniScript));
+    return false;
+  }
+  auto* tramp = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+  if (!tramp) return false;
+  memcpy(tramp, target, 5);
+  tramp[5] = 0xE9;  // jmp target+5
+  *reinterpret_cast<int32_t*>(tramp + 6) = static_cast<int32_t>((target + 5) - (tramp + 10));
+  FlushInstructionCache(GetCurrentProcess(), tramp, 16);
+  g_readOriginal = reinterpret_cast<ReadFn>(tramp);
+  DWORD old;
+  if (!VirtualProtect(target, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
+  uint8_t patch[5] = {0xE9, 0, 0, 0, 0};
+  *reinterpret_cast<int32_t*>(patch + 1) = static_cast<int32_t>(reinterpret_cast<uint8_t*>(&ReadHook) - (target + 5));
+  memcpy(target, patch, 5);
+  VirtualProtect(target, 5, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), target, 5);
+  Log("script read hook installed at 0x%08X", static_cast<unsigned>(kReadAniScript));
+  return true;
+}
+}  // namespace
+
 bool InstallScriptLoadHook() {
   static bool installed = false;
   auto* target = reinterpret_cast<uint8_t*>(kLoadAniScript);
@@ -111,6 +149,7 @@ bool InstallScriptLoadHook() {
   FlushInstructionCache(GetCurrentProcess(), target, 6);
   installed = true;
   Log("script hook installed at 0x%08X", static_cast<unsigned>(kLoadAniScript));
+  InstallScriptReadHook();
   return true;
 }
 
