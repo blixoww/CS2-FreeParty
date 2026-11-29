@@ -501,6 +501,40 @@ int EnsureEnemyCrafts() {
   return static_cast<int>(todo.size());
 }
 
+int EnsureEnemyWeapons() {
+  constexpr size_t kRec = 0x64;
+  constexpr uint32_t kMaxItem = 0x1387;
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x1082E8);
+  if (!table || !Readable(table + 0x28, (kMaxItem + 1) * 4)) return -1;
+  auto** index = reinterpret_cast<uint8_t**>(table + 0x28);
+  int added = 0;
+  for (const auto& w : kEnemyWeapons) {
+    if (w.id > kMaxItem || w.base > kMaxItem || index[w.id]) continue;
+    const uint8_t* base = index[w.base];
+    if (!base || !Readable(base, kRec)) continue;
+    auto* r = static_cast<uint8_t*>(VirtualAlloc(nullptr, kRec, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!r) return -1;
+    memcpy(r, base, kRec);
+    *reinterpret_cast<uint16_t*>(r + 0x14) = w.id;
+    *reinterpret_cast<uint16_t*>(r + 0x16) = w.chr;
+    *reinterpret_cast<uint32_t*>(r + 0x24) = ForeignString(w.name);
+    *reinterpret_cast<uint32_t*>(r + 0x28) = ForeignString(w.desc);
+    index[w.id] = r;
+    ++added;
+    Log("weapons: %s (%u) added for char %u, from item %u", w.name, w.id, w.chr, w.base);
+  }
+  return added;
+}
+
+bool GiveWeaponIfNone(uint16_t id, uint16_t weapon) {
+  if (!Ready() || id >= kMaxCharId || weapon == 0xFFFF) return false;
+  auto* equip = reinterpret_cast<uint16_t*>(Obj() + kOffEquip + id * kEquipStride);
+  if (equip[0] != kEmptySlot) return false;
+  equip[0] = weapon;
+  Log("weapon for char %u: %u", id, weapon);
+  return true;
+}
+
 namespace {
 const uint8_t* ReachRecord(uint16_t id) {
   auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108318);

@@ -57,8 +57,8 @@ inline constexpr CharInfo kChars[] = {
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
     // dev: no weapon, master quartz, crafts nor party data in the game; their boss record for now.
-    {27, L"McBurn", kNoItem, 3224, kGroupEnemy, {660, 661, 676}, 2, 1, false, "npc071", 23},   // Vermillion; data as Crow
-    {29, L"Duvalie", kNoItem, 3225, kGroupEnemy, {680, 681, 682, 683, 684, 696}, 2, 1, false, "npc073", 3},   // Murakumo; data as Laura
+    {27, L"McBurn", 2401, 3224, kGroupEnemy, {660, 661, 676}, 2, 1, false, "npc071", 23},   // Vermillion; data as Crow
+    {29, L"Duvalie", 2400, 3225, kGroupEnemy, {680, 681, 682, 683, 684, 696}, 2, 1, false, "npc073", 3},   // Murakumo; data as Laura
 };
 
 // Crafts the game only has as enemy actions (alnpcNNN.dat): made into party crafts in memory,
@@ -107,6 +107,21 @@ inline constexpr CraftDef kEnemyCrafts[] = {
     {696, 29, 616, "AniBtlSCraft00", "Prism Caliber",
      "[Attack - All]\n(Class 4S) Lashes out at unwary foes with divine swiftness.",
      12, 100, 100, 1, 425, 45, 0, 0, 100, 255},
+};
+
+// Weapons made for characters the game has none for: a copy of another weapon (its stats and
+// effects, `base`), restricted to `chr`, with its own id, name and description.
+struct WeaponDef {
+  uint16_t id, chr, base;
+  const char* name;
+  const char* desc;
+};
+
+inline constexpr WeaponDef kEnemyWeapons[] = {
+    {2400, 29, 2265, "Stahlritter Blade",  // as Rixia's Bakuya
+     "[STR+1165/RNG+2/Crit+5%/Causes Faint (5%)]\nThe blade of the Stahlritter's head knight, swift as light."},
+    {2401, 27, 1814, "Gehenna Ember",  // as Angelica's Purity Fist
+     "[STR+1155/RNG+1/Crit+5%/Causes Faint (5%)]\nThe bare hand of Enforcer No. I, wreathed in flames of Gehenna."},
 };
 
 inline const CharInfo* FindChar(uint16_t id) {

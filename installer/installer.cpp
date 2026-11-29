@@ -246,6 +246,26 @@ Result DoInstall(const std::wstring& game) {
   return kOk;
 }
 
+// Portrait packages made by scripts/make_portraits.py (new names in data/asset/D3D11). Only
+// deleted when uncompressed (flags 0 in the first entry): the game's own are all compressed.
+void RemoveMadePortraits(const std::wstring& game) {
+  static const wchar_t* kMade[] = {
+      L"I_CHR_027", L"I_CHR_BU_027", L"I_CHR_F_027", L"I_BTLFN071", L"I_BTLNN071", L"I_BTLCBN071", L"I_BTLCEN071",
+      L"I_CHR_029", L"I_CHR_BU_029", L"I_CHR_F_029", L"I_BTLFN073", L"I_BTLNN073", L"I_BTLCBN073", L"I_BTLCEN073"};
+  for (const wchar_t* name : kMade) {
+    std::wstring path = game + L"\\data\\asset\\D3D11\\" + name + L".pkg";
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) continue;
+    unsigned char head[8 + 0x50] = {};
+    DWORD got = 0;
+    const bool ok = ReadFile(f, head, sizeof(head), &got, nullptr) && got == sizeof(head);
+    CloseHandle(f);
+    DWORD flags = 0;
+    memcpy(&flags, head + 8 + 0x4C, sizeof(flags));
+    if (ok && flags == 0) DeleteFileW(path.c_str());
+  }
+}
+
 Result DoUninstall(const std::wstring& game, bool removeSettings) {
   std::wstring bin = Bin(game), dll = bin + L"\\" + kDllName;
   if (FileExists(dll)) {
@@ -255,6 +275,7 @@ Result DoUninstall(const std::wstring& game, bool removeSettings) {
   DeleteFileW((bin + L"\\CS2FreeParty.log").c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.old.log").c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.running").c_str());
+  RemoveMadePortraits(game);
   if (removeSettings) DeleteFileW((bin + L"\\" + kIniName).c_str());
   return kOk;
 }

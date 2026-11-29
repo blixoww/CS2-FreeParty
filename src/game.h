@@ -138,6 +138,15 @@ int EnsurePartyData(uint16_t id, uint16_t donor);
 // effect, +0x40 CP, +0x44 animation function, +0x49 unbalance. Main thread only.
 int EnsureEnemyCrafts();
 
+// Adds the weapons of kEnemyWeapons to the item table, t_item: [game+0x1082E8], records of
+// 0x64 bytes (+0x14 id, +0x16 character, +0x24 name, +0x28 description), found through the
+// object's own index, +0x28 + id * 4 (0x519A10, ids up to 4999). A copy of the base weapon's
+// record, outside the game's array, is put in the index. Main thread only.
+int EnsureEnemyWeapons();
+
+// Puts weapon `weapon` in character `id`'s empty weapon slot. Does nothing if it holds one.
+bool GiveWeaponIfNone(uint16_t id, uint16_t weapon);
+
 // A field monster hit by `attackerId`'s field attack, decided as the game does when an attack
 // effect touches one (0x538B00), for the characters whose attack effect has no field
 // collision (Altina, Crow):

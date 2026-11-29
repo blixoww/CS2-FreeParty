@@ -83,6 +83,7 @@ void WriteMine() {
       const game::Kit kit = KitFor(g_cfg, id);
       game::GiveKitIfUnequipped(id, kit);
       game::GiveMasterQuartzIfNone(id, kit.masterQuartz);
+      game::GiveWeaponIfNone(id, kit.weapon);
       if (c) game::GiveCraftsIfNone(id, c->crafts, 8);
     }
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
@@ -154,6 +155,7 @@ void Tick() {
         if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
       }
       game::EnsureEnemyCrafts();
+      game::EnsureEnemyWeapons();
     }
   }
 

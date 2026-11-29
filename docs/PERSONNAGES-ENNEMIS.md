@@ -133,6 +133,30 @@ Pistes, de la plus simple à la plus complète :
 - Ces images viennent du jeu ou d'ailleurs : **jamais dans le dépôt public**. Les paquets sont
   fabriqués sur la machine du joueur, à partir de ses propres fichiers.
 
+### 2.5 Ce qui est fait (branche `dev`)
+
+- **Fiche de combat** : id relié à leur fiche de boss (`npc071`, `npc073`).
+- **Orbement, données de personnage, liens** : copies des fiches de Crow (McBurn) et de Laura
+  (Duvalie), avec un numéro d'ordre unique.
+- **Master quartz** : Vermillion (McBurn), Murakumo (Duvalie).
+- **Crafts** : créés dans la table des crafts à partir de crafts de groupe de même nature, avec
+  leur propre animation. McBurn : Flames of Judgment, Hellhounds, S-craft Incandescent Hellfire.
+  Duvalie : Flame / Glacial / Storm Brand, Swift Slash, Bladelord Specter, S-craft Prism Caliber.
+  Noms et effets d'après leurs actions de boss et Trails into Reverie. Codes d'effet : 11 scellé,
+  14 sommeil, 15 brûlure, 16 gel, 17 pétrification, 45 aucun.
+- **Armes** : `t_item` se lit par un index direct (`[table + 0x28 + id × 4]`, `0x519A10`). Une
+  copie de fiche (0x64 octets : `+0x14` id, `+0x16` personnage, `+0x24` nom, `+0x28`
+  description) y est ajoutée : Stahlritter Blade (2400, comme Bakuya de Rixia) pour Duvalie,
+  Gehenna Ember (2401, comme Purity Fist d'Angelica) pour McBurn. Un emplacement d'arme vide
+  reçoit celle du kit.
+- **Images** : `scripts/make_portraits.py` fabrique 14 paquets à partir de Trails into Reverie
+  (McBurn = `C034`, Duvalie = `C035` : portrait de statut, planche de visages, visages, bustes et
+  yeux de combat, en BC7 dans `assets.pka`, LZ4) et des paquets de Crow comme modèles. Ils vont
+  sous de nouveaux noms dans `data/asset/D3D11` ; la désinstallation les retire (seulement
+  s'ils sont non compressés, ceux du jeu l'étant tous).
+- **Sauvegardes** : une partie sauvegardée avec leurs armes ou leurs crafts contient des ids
+  que seule la branche `dev` connaît.
+
 ## 3. Étapes prévues
 
 1. **(cette version)** McBurn et Duvalie sélectionnables dans F8 (groupe « Ennemis »), stats

@@ -127,6 +127,28 @@ Options, from the simplest to the most complete:
 - These images come from the game or elsewhere: **never in the public repository**. Packages
   are built on the player's machine, from their own files.
 
+### 2.5 What is done (`dev` branch)
+
+- **Battle status**: id linked to their boss record (`npc071`, `npc073`).
+- **Orbment, character data, links**: copies of Crow's (McBurn) and Laura's (Duvalie) records,
+  with a unique order number.
+- **Master quartz**: Vermillion (McBurn), Murakumo (Duvalie).
+- **Crafts**: made in the craft table from party crafts of the same kind, with their own
+  animation. McBurn: Flames of Judgment, Hellhounds, S-craft Incandescent Hellfire. Duvalie:
+  Flame / Glacial / Storm Brand, Swift Slash, Bladelord Specter, S-craft Prism Caliber. Names
+  and effects from their boss actions and Trails into Reverie. Effect codes: 11 seal, 14 sleep,
+  15 burn, 16 freeze, 17 petrify, 45 none.
+- **Weapons**: `t_item` is read through a direct index (`[table + 0x28 + id x 4]`, `0x519A10`).
+  A copied record (0x64 bytes: `+0x14` id, `+0x16` character, `+0x24` name, `+0x28`
+  description) is added to it: Stahlritter Blade (2400, as Rixia's Bakuya) for Duvalie, Gehenna
+  Ember (2401, as Angelica's Purity Fist) for McBurn. An empty weapon slot gets the kit's one.
+- **Images**: `scripts/make_portraits.py` builds 14 packages from Trails into Reverie (McBurn =
+  `C034`, Duvalie = `C035`: status portrait, face sheet, faces, battle busts and eyes, BC7 in
+  `assets.pka`, LZ4) with Crow's packages as templates. They go under new names into
+  `data/asset/D3D11`; uninstalling removes them (only when uncompressed, the game's own all
+  being compressed).
+- **Saves**: a game saved with their weapons or crafts holds ids only the `dev` branch knows.
+
 ## 3. Planned steps
 
 1. **(this build)** McBurn and Duvalie selectable in F8 ("Enemies" group), stats copied from
