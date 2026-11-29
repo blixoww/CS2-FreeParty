@@ -195,4 +195,11 @@ int PartyActorCount();
 
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
+// Characters the story never teaches crafts to (Clotilde, Lloyd, Rixia, Altina, Crow, McBurn,
+// Duvalie): their crafts come with their level. Normal crafts at levels 1, 15, 30, 45, 60 (in
+// list order), S-crafts (t_magic ids ending in 16-19 of their block of 20) from the start.
+// Adds the ones their level reaches and they do not have yet; never removes any. Returns the
+// number added.
+int UnlockCraftsByLevel(uint16_t id, const uint16_t* crafts, size_t max);
+
 }  // namespace game

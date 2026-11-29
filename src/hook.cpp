@@ -9,6 +9,7 @@
 #include <cstring>
 #include <vector>
 
+#include "anipatch.h"
 #include "log.h"
 
 namespace hook {
@@ -67,6 +68,48 @@ bool InstallPartyActorHook() {
 }
 
 void SetPreload(const game::Party& ids) { g_preload = ids; }
+
+namespace {
+// Actor::LoadAniScript(name, flag), thiscall, ret 8 (0x5009A0): one copy of the script per
+// actor, on the field and in battle. Prologue: 55 / 8B EC / 83 EC 48 (6 bytes) -> jmp + nop.
+constexpr uintptr_t kLoadAniScript = 0x5009A0;
+const uint8_t kLoadPrologue[6] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x48};
+using LoadFn = uint32_t(__fastcall*)(void* actor, void* edx, const char* name, uint32_t flag);
+LoadFn g_loadOriginal = nullptr;
+
+uint32_t __fastcall LoadHook(void* actor, void* edx, const char* name, uint32_t flag) {
+  const uint32_t r = g_loadOriginal(actor, edx, name, flag);
+  anipatch::OnScriptLoaded(actor, name);
+  return r;
+}
+}  // namespace
+
+bool InstallScriptLoadHook() {
+  static bool installed = false;
+  auto* target = reinterpret_cast<uint8_t*>(kLoadAniScript);
+  if (installed) return true;
+  if (memcmp(target, kLoadPrologue, sizeof(kLoadPrologue)) != 0) {
+    Log("script hook: unexpected bytes at 0x%08X, not installed", static_cast<unsigned>(kLoadAniScript));
+    return false;
+  }
+  auto* tramp = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+  if (!tramp) return false;
+  memcpy(tramp, target, 6);
+  tramp[6] = 0xE9;  // jmp target+6
+  *reinterpret_cast<int32_t*>(tramp + 7) = static_cast<int32_t>((target + 6) - (tramp + 11));
+  FlushInstructionCache(GetCurrentProcess(), tramp, 16);
+  g_loadOriginal = reinterpret_cast<LoadFn>(tramp);
+  DWORD old;
+  if (!VirtualProtect(target, 6, PAGE_EXECUTE_READWRITE, &old)) return false;
+  uint8_t patch[6] = {0xE9, 0, 0, 0, 0, 0x90};
+  *reinterpret_cast<int32_t*>(patch + 1) = static_cast<int32_t>(reinterpret_cast<uint8_t*>(&LoadHook) - (target + 5));
+  memcpy(target, patch, 6);
+  VirtualProtect(target, 6, old, &old);
+  FlushInstructionCache(GetCurrentProcess(), target, 6);
+  installed = true;
+  Log("script hook installed at 0x%08X", static_cast<unsigned>(kLoadAniScript));
+  return true;
+}
 
 namespace {
 void __cdecl GameDebugPrintf(int level, const char* fmt, ...) {

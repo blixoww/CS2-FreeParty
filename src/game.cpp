@@ -858,6 +858,42 @@ bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
   return true;
 }
 
+int UnlockCraftsByLevel(uint16_t id, const uint16_t* crafts, size_t max) {
+  static const uint16_t kLevels[] = {1, 15, 30, 45, 60, 75, 90, 105};
+  if (!Ready() || id >= kMaxCharId || !crafts || !crafts[0]) return 0;
+  uint8_t* obj = Obj();
+  const uint16_t level = *reinterpret_cast<uint16_t*>(obj + kOffStatsA + id * 0x40 + 18 * 2);
+  std::vector<uint16_t> unlocked;
+  size_t normal = 0;
+  for (size_t i = 0; i < max && i < 15 && crafts[i]; ++i) {
+    const bool sCraft = crafts[i] % 20 >= 16;
+    const uint16_t need = sCraft ? 1 : kLevels[std::min<size_t>(normal++, 7)];
+    if (level >= need) unlocked.push_back(crafts[i]);
+  }
+  auto* lists = reinterpret_cast<DynArrayU16*>(obj + kOffCraftsA + id * kCraftsStride);
+  auto* listsB = reinterpret_cast<DynArrayU16*>(obj + kOffCraftsB + id * kCraftsStride);
+  int added = 0;
+  for (int k = 0; k < 2; ++k) {
+    DynArrayU16* a = k == 0 ? lists : listsB;
+    const uint32_t n = a->count & ~kNotOwned;
+    if (n > 15 || (n && !Readable(a->data, n * 2))) continue;
+    std::vector<uint16_t> now(a->data, a->data + n);
+    std::vector<uint16_t> missing;
+    for (uint16_t c : unlocked)
+      if (std::find(now.begin(), now.end(), c) == now.end()) missing.push_back(c);
+    if (missing.empty()) continue;
+    now.insert(now.end(), missing.begin(), missing.end());
+    if (now.size() > 15) now.resize(15);
+    uint16_t* buf = g_craftBuf[id][k];
+    for (size_t i = 0; i < 16; ++i) buf[i] = i < now.size() ? now[i] : 0xFFFF;
+    a->data = buf;
+    a->count = static_cast<uint32_t>(now.size()) | kNotOwned;
+    if (k == 0) added = static_cast<int>(missing.size());
+  }
+  if (added) Log("crafts of char %u at level %u: %d learned", id, level, added);
+  return added;
+}
+
 int PartyActorCount() {
   auto* field = static_cast<uint8_t*>(FieldObject());
   if (!field || !Readable(field + kFieldActorCount, 8)) return -1;

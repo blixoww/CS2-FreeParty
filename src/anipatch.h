@@ -21,4 +21,8 @@ void TickMecha(void* altina);
 // Altina is not the controlled character: hide her mecha if it is still shown.
 void HideMechaIfShown();
 
+// Called (main thread) each time the game loads an animation script for an actor (0x5009A0,
+// field and battle alike): gives McBurn's and Duvalie's copies the link animations they lack.
+void OnScriptLoaded(void* actor, const char* name);
+
 }  // namespace anipatch

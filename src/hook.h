@@ -36,4 +36,8 @@ bool ChangeLeader(uint16_t id);
 // Main thread only, call it right after the player applied a formation. Returns the count.
 int ReleaseActorsExcept(const game::Party& keep);
 
+// Hooks the game's animation script loader (0x5009A0) to patch scripts as they are loaded
+// (anipatch::OnScriptLoaded): McBurn's and Duvalie's link animations. Main thread calls.
+bool InstallScriptLoadHook();
+
 }  // namespace hook

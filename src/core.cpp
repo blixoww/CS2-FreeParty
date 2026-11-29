@@ -84,7 +84,10 @@ void WriteMine() {
       game::GiveKitIfUnequipped(id, kit);
       game::GiveMasterQuartzIfNone(id, kit.masterQuartz);
       game::GiveWeaponIfNone(id, kit.weapon);
-      if (c) game::GiveCraftsIfNone(id, c->crafts, 8);
+      if (c && (c->group == kGroupExperimental || c->group == kGroupEnemy))
+        game::UnlockCraftsByLevel(id, c->crafts, 8);  // by level, as they are never taught
+      else if (c)
+        game::GiveCraftsIfNone(id, c->crafts, 8);
       for (const auto& b : kStarterQuartz)
         if (b.id == id) game::GiveQuartzIfNone(id, b.quartz, 8, b.story);
     }
@@ -158,6 +161,11 @@ void Tick() {
         if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
       }
       game::EnsureEnemyCrafts();
+      // Crafts that a level-up just reached (characters the story never teaches).
+      if (g_cfg.giveStarterKit)
+        for (auto id : game::ReadParty())
+          if (const CharInfo* c = FindChar(id))
+            if (c->group == kGroupExperimental || c->group == kGroupEnemy) game::UnlockCraftsByLevel(id, c->crafts, 8);
       game::EnsureEnemyWeapons();
       game::EnsureModelFixes();
     }
@@ -509,6 +517,7 @@ DWORD WINAPI BootThread(LPVOID) {
   if (ok) {
     Log("game version OK");
     bool hooked = hook::InstallPartyActorHook();
+    hook::InstallScriptLoadHook();
     if (g_cfg.gameDebugLog) hook::InstallGameDebugLog();
     std::lock_guard<std::mutex> lock(g_mu);
     g_snap.actorHook = hooked;
