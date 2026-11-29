@@ -24,8 +24,9 @@ l'équipe de ton choix, à n'importe quel chapitre et dans n'importe quel combat
   revient à toi à la fin de la scène.
 - **Équipement de départ** : un personnage qui n'a **jamais été équipé** (ni arme ni master
   quartz) reçoit un kit de base (son arme CS2 de départ, Reinforced Vest, Reinforced Boots et son
-  master quartz). Un personnage déjà équipé **garde son build**. Idem pour les **crafts** : un
-  personnage sans aucun craft reçoit ses crafts de base et son S-craft.
+  master quartz). Un personnage déjà équipé **garde son build**, sauf un **emplacement de master
+  quartz vide**, qui reçoit sa master quartz. Idem pour les **crafts** : un personnage sans aucun
+  craft reçoit ses crafts de base et son S-craft.
 - **Portée d'attaque** : le jeu ne fixe la portée d'un personnage qu'à son arrivée dans
   l'histoire ; le mod la corrige pour ceux ajoutés en avance (sinon ils ne touchent rien).
 - **Personnages jamais jouables** (Clotilde, Altina…) : remis au niveau de Rean (niveau, EXP,
@@ -143,7 +144,9 @@ les nouveaux personnages y apparaissent en blanc).
 
 - **Classe VII** : Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Invités** : Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
-- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Pas de master quartz attitré.
+- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Le jeu ne leur donne aucune master
+  quartz : le mod donne Magius à Clotilde et Criminal à Altina (arts), et Force à Crow (CP, comme
+  Rean).
   Sur le terrain, le jeu ne prévoit pas de les contrôler ; le mod donne une attaque de terrain
   à trois d'entre eux :
   - **Clotilde** : son attaque (les trois boules électriques), qui étourdit comme celle des

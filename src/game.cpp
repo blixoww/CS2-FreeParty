@@ -589,4 +589,13 @@ bool GiveKitIfUnequipped(uint16_t id, const Kit& kit) {
   return true;
 }
 
+bool GiveMasterQuartzIfNone(uint16_t id, uint16_t mq) {
+  if (!Ready() || id >= kMaxCharId || mq == 0xFFFF) return false;
+  auto* orb = reinterpret_cast<uint16_t*>(Obj() + kOffOrb + id * kOrbStride);
+  if (orb[0] != kEmptySlot) return false;
+  orb[0] = mq;
+  Log("master quartz for char %u: %u", id, mq);
+  return true;
+}
+
 }  // namespace game

@@ -24,8 +24,9 @@ party of your choice, in any chapter and in any battle.
   to you when the scene ends.
 - **Starter equipment**: a character that was **never equipped** (no weapon, no master quartz)
   gets a basic kit (their CS2 starting weapon, Reinforced Vest, Reinforced Boots and their master
-  quartz). A character already equipped **keeps their build**. Same for **crafts**: a character
-  with no craft at all gets their basic crafts and S-craft.
+  quartz). A character already equipped **keeps their build**, except an **empty master quartz
+  slot**, which gets their master quartz. Same for **crafts**: a character with no craft at all
+  gets their basic crafts and S-craft.
 - **Attack range**: the game only sets a character's range when they join the story; the mod
   fixes it for those added early (otherwise they hit nothing).
 - **Never-playable characters** (Clotilde, Altina…): brought up to Rean's level (level, EXP,
@@ -139,7 +140,8 @@ show up white in it).
 
 - **Class VII**: Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Guests**: Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
-- **Experimental**: Clotilde, Lloyd, Rixia, Altina, Crow. No dedicated master quartz.
+- **Experimental**: Clotilde, Lloyd, Rixia, Altina, Crow. The game gives them no master quartz:
+  the mod gives Clotilde Magius and Altina Criminal (arts), and Crow Force (CP, like Rean).
   On the field, the game does not plan for them to be controlled; the mod gives three of them a
   field attack:
   - **Clotilde**: her attack (the three electric orbs), which stuns like everyone else's;

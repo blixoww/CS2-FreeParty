@@ -75,6 +75,10 @@ struct Kit {
 // (i.e. they were never equipped). Returns true if something was written.
 bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
 
+// Puts master quartz `mq` in character `id`'s empty master quartz slot (a character equipped
+// before they had one in the kit). Does nothing if the slot holds anything.
+bool GiveMasterQuartzIfNone(uint16_t id, uint16_t mq);
+
 // Copies Rean's level, EXP and stats (HP..MOV) onto character `id` if they are below Rean's
 // level (never lowers anyone). Returns true if something was copied.
 bool CopyStatsFromRean(uint16_t id);

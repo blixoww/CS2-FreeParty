@@ -73,7 +73,9 @@ void WriteMine() {
   for (auto id : team) {
     const CharInfo* c = FindChar(id);
     if (g_cfg.giveStarterKit) {
-      game::GiveKitIfUnequipped(id, KitFor(g_cfg, id));
+      const game::Kit kit = KitFor(g_cfg, id);
+      game::GiveKitIfUnequipped(id, kit);
+      game::GiveMasterQuartzIfNone(id, kit.masterQuartz);
       if (c) game::GiveCraftsIfNone(id, c->crafts, 5);
     }
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
