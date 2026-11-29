@@ -106,8 +106,9 @@ added to it: **Stahlritter Blade** (2400, as Rixia's Bakuya) for Duvalie, **Gehe
 
 - **Duvalie's outfit**: the field uses the **first** `t_name` record of an id, which gives
   Duvalie her casual outfit (`C_NPC073_C00`) while her clips are made for her armour. The mod
-  points that record to `C_NPC073`, as in battle. It applies when the actor is created: after
-  an update, apply the formation again (F8).
+  points that record to `C_NPC073`, as in battle. It applies when the actor is created, so the
+  mod also does it right before the game creates the party's actors (`0x553830`): a save loaded
+  as soon as the game starts used to show her casual outfit.
 - **Field attack**: like Crow's (see [FIELD-ATTACKS.md](FIELD-ATTACKS.md)), their battle attack
   is played on the field, with the effect loads of their `Init` added in front.
 
@@ -121,7 +122,9 @@ templates.
 - **`.pkg` package**: `u32 0`, `u32 n`, then `n` entries of `0x50` bytes (name, final size,
   stored size, offset, flags). The reader (`0x41AD80`) accepts an **uncompressed** entry.
 - **Texture** (`.phyre`): a header then raw pixels, bottom-up. `I_CHR` and `I_CHR_BU`: 1024 x
-  1024; `I_CHR_F`: 256 x 256, a sheet of faces at several sizes.
+  1024; `I_CHR_F`: 256 x 256, a sheet of faces at several sizes. Its two faces used outside the
+  menus (the field's party display among others) are cut from the large status art, the head
+  the size of Crow's: Reverie's small face icons, framed too tight, gave a head too big and soft.
 - **Data pack** `CS2FreeParty.pak` (`installer/pack.h`): LZMS-compressed files (Windows'
   Compression API, `cabinet.dll` loaded at run time, so the installer still starts on Windows
   7), each with its path in the game. Built once by
@@ -160,7 +163,6 @@ one copy per actor. On each copy of `npc071` or `npc073`:
   only the mod knows. Keep a save made before adding them if you plan to uninstall.
 - **Cutscenes**: the story never expects them. As for every character, the mod hands control
   to the story's leader during scenes.
-- **Duvalie's outfit**: apply the formation again (F8) after an update, as explained in 2.4.
 
 ## 4. If you test them
 

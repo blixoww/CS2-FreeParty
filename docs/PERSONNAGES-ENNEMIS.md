@@ -108,8 +108,9 @@ ajoutée : **Stahlritter Blade** (2400, comme Bakuya de Rixia) pour Duvalie, **G
 
 - **Tenue de Duvalie** : le terrain utilise la **première** fiche `t_name` d'un id, ce qui
   donnait à Duvalie sa tenue civile (`C_NPC073_C00`) alors que ses clips sont faits pour son
-  armure. Le mod fait pointer cette fiche sur `C_NPC073`, comme en combat. C'est appliqué à la
-  création de l'acteur : après une mise à jour, réapplique la formation (F8).
+  armure. Le mod fait pointer cette fiche sur `C_NPC073`, comme en combat. Comme c'est lu à la
+  création de l'acteur, le mod le fait aussi juste avant que le jeu crée les acteurs du groupe
+  (`0x553830`) : une partie chargée dès le lancement du jeu montrait sa tenue civile.
 - **Attaque de terrain** : comme pour Crow (voir [ATTAQUES-DE-TERRAIN.md](ATTAQUES-DE-TERRAIN.md)),
   leur attaque de combat est jouée sur le terrain, précédée des chargements d'effets de leur
   `Init`.
@@ -126,6 +127,9 @@ paquets de Crow comme modèles.
   compression**.
 - **Texture** (`.phyre`) : un en-tête puis les pixels bruts, de bas en haut. `I_CHR` et
   `I_CHR_BU` : 1024 × 1024 ; `I_CHR_F` : 256 × 256, une planche de visages à plusieurs tailles.
+  Ses deux visages utilisés hors des menus (l'affichage du groupe sur le terrain, entre autres)
+  sont taillés dans le grand portrait, la tête à la taille de celle de Crow : les petites icônes
+  de Reverie, cadrées trop serré, donnaient une tête trop grande et un peu floue.
 - **Pack de données** `CS2FreeParty.pak` (`installer/pack.h`) : fichiers compressés en LZMS
   (API de compression de Windows, `cabinet.dll` chargée à l'exécution, pour que l'installateur
   démarre encore sous Windows 7), chacun avec son chemin dans le jeu. Fabriqué une fois par
@@ -168,8 +172,6 @@ utilisé sur le terrain et en combat, une copie par acteur. Sur chaque copie de 
   si tu comptes désinstaller.
 - **Cinématiques** : l'histoire ne les attend jamais. Comme pour tout personnage, le mod donne
   la main au leader prévu par l'histoire pendant les scènes.
-- **Tenue de Duvalie** : réapplique la formation (F8) après une mise à jour, comme expliqué en
-  2.4.
 
 ## 4. Si tu les testes
 
