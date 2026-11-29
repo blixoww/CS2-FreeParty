@@ -164,8 +164,9 @@ one copy per actor. On each copy of `npc071` or `npc073`:
   the least tested.
 - **Saves**: a save holding their weapons (2400, 2401) or crafts (660 and up) contains ids that
   only the mod knows. Keep a save made before adding them if you plan to uninstall.
-- **Horse**: they have no riding animation (neither do Crow, Altina and Clotilde). On
-  horseback, the mod hands the reins to the first active member who can ride.
+- **Horse**: they have no riding animation (neither do Crow, Altina and Clotilde). After a
+  scene or a battle on horseback, the rider can look broken: switch character by hand (an
+  automatic switch fought with the player's own choice, so I removed it).
 - **Cutscenes**: the story never expects them. As for every character, the mod hands control
   to the story's leader during scenes.
 

@@ -400,35 +400,6 @@ void Tick() {
     if (ev != s_inEvent && !(!ev && s_savedLeader != 0xFFFF)) s_inEvent = ev;
   }
 
-  // On horseback the controlled actor is the horse (id 64, 65...) and the leader is the rider.
-  // McBurn, Duvalie, Crow, Altina and Clotilde have no riding animation: after a scene or a
-  // battle the game put them back in the saddle with nothing to play (broken rider). The reins
-  // go to the first active member who can ride, as when the player switches by hand.
-  if (g_snap.inGame && !game::InBattle() && !game::EventRunning()) {
-    static DWORD s_nextHorse = 0;
-    static uint16_t s_triedFrom = 0xFFFF;
-    if (static_cast<LONG>(GetTickCount() - s_nextHorse) >= 0) {
-      s_nextHorse = GetTickCount() + 500;
-      const uint16_t mount = game::ControlledCharId(nullptr), rider = game::FieldLeader();
-      void* riderActor = rider < 48 ? game::FindFieldActor(rider) : nullptr;
-      if (mount != 0xFFFF && mount >= 48 && riderActor && !anipatch::CanRideHorse(riderActor)) {
-        if (s_triedFrom != rider) {
-          s_triedFrom = rider;
-          const game::Party party = game::ReadParty();
-          for (size_t i = 0; i < party.size() && i < 4; ++i) {
-            void* a = party[i] != rider ? game::FindFieldActor(party[i]) : nullptr;
-            if (a && anipatch::CanRideHorse(a) && hook::ChangeLeader(party[i])) {
-              Log("horse: %u cannot ride (no riding animation), reins to %u", rider, party[i]);
-              break;
-            }
-          }
-        }
-      } else {
-        s_triedFrom = 0xFFFF;
-      }
-    }
-  }
-
   if (g_snap.modelsLoading && static_cast<LONG>(GetTickCount() - g_modelsReadyAt) >= 0) {
     g_snap.modelsLoading = false;
     changed = true;

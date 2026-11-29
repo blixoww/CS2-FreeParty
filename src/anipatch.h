@@ -25,8 +25,4 @@ void HideMechaIfShown();
 // field and battle alike): gives McBurn's and Duvalie's copies the link animations they lack.
 void OnScriptLoaded(void* actor, const char* name);
 
-// Whether this field actor's animation script has riding animations (AniRideHorse). True when
-// its script cannot be read (unknown: nothing should be done about it).
-bool CanRideHorse(void* actor);
-
 }  // namespace anipatch
