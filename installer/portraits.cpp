@@ -350,6 +350,29 @@ Img Sharpen(const Img& src, float amount) {
   return out;
 }
 
+// The game draws the face of the sheet's box (136, 174)-(206, 242) inside a circle (the equipment
+// menu's tabs, among others): its faces are cut round at the bottom. Bottom edge of that cut,
+// per column from x = 136, in tenths of a pixel (rows under it are cut, the row it crosses
+// partly), measured as the union of the 23 party characters' sheets.
+const uint16_t kRoundFaceBottom[70] = {
+    2262, 2301, 2311, 2330, 2332, 2341, 2351, 2360, 2361, 2371, 2372, 2381, 2382, 2391,
+    2392, 2400, 2401, 2401, 2402, 2403, 2410, 2411, 2411, 2412, 2412, 2412, 2413, 2413,
+    2413, 2413, 2413, 2413, 2413, 2413, 2413, 2412, 2412, 2412, 2411, 2411, 2411, 2410,
+    2402, 2402, 2401, 2401, 2401, 2393, 2392, 2391, 2390, 2382, 2381, 2372, 2371, 2370,
+    2361, 2360, 2351, 2350, 2342, 2341, 2331, 2321, 2320, 2311, 2302, 2300, 2291, 2281,
+};
+
+void CutRoundFace(Img* sheet) {
+  for (int i = 0; i < 70; ++i) {
+    const float edge = kRoundFaceBottom[i] / 10.0f;
+    for (int y = 200; y < sheet->h; ++y) {
+      const float keep = std::min(1.0f, std::max(0.0f, edge - y));
+      uint8_t* px = sheet->at(136 + i, y);
+      px[3] = static_cast<uint8_t>(px[3] * keep + 0.5f);
+    }
+  }
+}
+
 Img FaceFrom(const Img& st, int bw, int bh, double headPx, double zoom, int skip) {
   int x0, y0, x1, y1;
   if (!AlphaBox(st, 32, &x0, &y0, &x1, &y1)) return Img(bw, bh);
@@ -897,6 +920,9 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
     PasteCenter(&sheet, RotateCW(TextImage(name, 22, gold1, gold2, brown, false, 2)), 228, 132, 254, 254);
     Over(&sheet, FaceFrom(st, 107, 92, 70, c.faceZoom, c.faceSkip), 2, 163);
     Over(&sheet, FaceFrom(st, 70, 68, 45, c.faceZoom, c.faceSkip), 136, 174);
+    CutRoundFace(&sheet);
+    for (int y = 252; y < 256; ++y)  // the large face stops at row 251, as the game's
+      for (int x = 0; x < 112; ++x) sheet.at(x, y)[3] = 0;
     img["CHR_F"] = sheet;
 
     img["BTLFN"] = btlfc;

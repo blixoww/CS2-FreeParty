@@ -131,7 +131,9 @@ paquets de Crow comme modèles.
   sont taillés dans le grand portrait, la tête à la taille de celle de Crow : les petites icônes
   de Reverie, cadrées trop serré, donnaient une tête trop grande et un peu floue. Duvalie est
   un peu plus zoomée (casque et plumes prennent de la place), et les visages sont légèrement
-  renforcés en netteté.
+  renforcés en netteté. Le visage moyen est affiché dans un cercle (onglets du menu équipement) :
+  ceux du jeu sont découpés en arrondi en bas, donc le mod découpe les leurs selon le même bord,
+  mesuré sur les planches des 23 membres du groupe.
 - **Pack de données** `CS2FreeParty.pak` (`installer/pack.h`) : fichiers compressés en LZMS
   (API de compression de Windows, `cabinet.dll` chargée à l'exécution, pour que l'installateur
   démarre encore sous Windows 7), chacun avec son chemin dans le jeu. Fabriqué une fois par

@@ -125,7 +125,9 @@ templates.
   1024; `I_CHR_F`: 256 x 256, a sheet of faces at several sizes. Its two faces used outside the
   menus (the field's party display among others) are cut from the large status art, the head
   the size of Crow's (Duvalie zoomed in a little, her helmet and plumes taking room), then lightly
-  sharpened: Reverie's small face icons, framed too tight, gave a head too big and soft.
+  sharpened: Reverie's small face icons, framed too tight, gave a head too big and soft. The
+  medium face is drawn inside a circle (equipment menu tabs): the game's faces are cut round
+  at the bottom, so the mod cuts theirs along the same edge, measured on the 23 party sheets.
 - **Data pack** `CS2FreeParty.pak` (`installer/pack.h`): LZMS-compressed files (Windows'
   Compression API, `cabinet.dll` loaded at run time, so the installer still starts on Windows
   7), each with its path in the game. Built once by
