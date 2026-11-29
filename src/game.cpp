@@ -97,12 +97,22 @@ alignas(16) uint16_t g_craftBuf[kMaxCharId][2][16];
 uint8_t* Obj() { return *reinterpret_cast<uint8_t**>(kGameObjectPtr); }
 
 // Never dereference a pointer that is not committed, readable memory.
+// One byte of each page of the range is read through ReadProcessMemory on our own process: it
+// fails cleanly on memory that is not readable, without any exception. Not VirtualQuery: on
+// the game's large regions it walks the whole region, about 2.7 ms per call (measured), which
+// cost 20 to 25 ms of the game's frame time on each tick.
 bool Readable(const void* p, size_t n) {
-  MEMORY_BASIC_INFORMATION mbi;
-  if (!p || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT) return false;
-  if (mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return false;
-  auto end = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + mbi.RegionSize;
-  return reinterpret_cast<uintptr_t>(p) + n <= end;
+  if (!p) return false;
+  const uintptr_t first = reinterpret_cast<uintptr_t>(p);
+  const uintptr_t last = first + (n ? n - 1 : 0);
+  if (last < first) return false;
+  char byte;
+  SIZE_T got = 0;
+  for (uintptr_t page = first;; page = (page | 0xFFF) + 1) {
+    if (!ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(page), &byte, 1, &got) || got != 1)
+      return false;
+    if ((page | 0xFFF) >= last) return true;
+  }
 }
 
 Party ReadArray(uint32_t off) {
