@@ -124,7 +124,8 @@ Options, from the simplest to the most complete:
 - McBurn's and Duvalie's only images are their notebook portrait (256 px bust on a hexagon
   background); `I_SVIS071` is a scenery, not a portrait. A good result needs source images
   supplied separately.
-- These images come from the game or elsewhere: **never in the public repository**. Packages
+- These images come from the game or elsewhere: **never in the public repository** (see 2.5
+  for the data pack). Packages
   are built on the player's machine, from their own files.
 
 ### 2.5 What is done (`dev` branch)
@@ -142,11 +143,17 @@ Options, from the simplest to the most complete:
   A copied record (0x64 bytes: `+0x14` id, `+0x16` character, `+0x24` name, `+0x28`
   description) is added to it: Stahlritter Blade (2400, as Rixia's Bakuya) for Duvalie, Gehenna
   Ember (2401, as Angelica's Purity Fist) for McBurn. An empty weapon slot gets the kit's one.
-- **Images**: `scripts/make_portraits.py` builds 14 packages from Trails into Reverie (McBurn =
-  `C034`, Duvalie = `C035`: status portrait, face sheet, faces, battle busts and eyes, BC7 in
-  `assets.pka`, LZ4) with Crow's packages as templates. They go under new names into
-  `data/asset/D3D11`; uninstalling removes them (only when uncompressed, the game's own all
-  being compressed).
+- **Images**: 14 packages made from Trails into Reverie (McBurn = `C034`, Duvalie = `C035`:
+  status portrait, face sheet, faces, battle busts and eyes, BC7 in `assets.pka`, LZ4) with
+  Crow's packages as templates (`installer/portraits.cpp`: a BC7 decoder whose partition tables
+  were measured on a reference decoder).
+- **Data pack** `CS2FreeParty.pak` (`installer/pack.h`): LZMS-compressed files (Windows'
+  Compression API, `cabinet.dll`, loaded at run time), each with its path in the game. Built
+  once by `CS2FreeParty-Setup.exe /makepack "<game>" "<output>"` on a machine that has Reverie,
+  put in `assets/CS2FreeParty.pak` (not versioned) and embedded by `build.bat` when present. On
+  install it goes next to the DLL and its files are unpacked into the game, under new names:
+  players do not need Reverie. Uninstalling removes the pack and the packages (only when
+  uncompressed, the game's own all being compressed).
 - **Saves**: a game saved with their weapons or crafts holds ids only the `dev` branch knows.
 
 ## 3. Planned steps

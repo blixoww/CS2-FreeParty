@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../src/lang.h"
+#include "pack.h"
 #include "portraits.h"
 #include "resource.h"
 
@@ -236,10 +237,47 @@ bool WriteResource(int id, const std::wstring& dest) {
 // Error codes for the command-line (elevated) mode.
 enum Result { kOk = 0, kFailed = 1, kAccessDenied = 2, kForeignDll = 3 };
 
-// Portraits of McBurn and Duvalie, made from the player's Trails into Reverie when it is
-// installed (nothing else needed: the game works without them, with empty images).
-int g_portraits = 0;  // packages made by the last install, -1 = error, -2 = no Reverie
+// CS2FreeParty.pak (embedded when assets\CS2FreeParty.pak existed at build time): put next to
+// the DLL, and its files unpacked into the game folder (portraits of McBurn and Duvalie, new
+// names; a game file is never replaced).
+const wchar_t kPakName[] = L"CS2FreeParty.pak";
+int g_portraits = 0;  // files unpacked by the last install, -1 = error, -2 = no pack in this build
 
+void InstallPack(const std::wstring& game) {
+  HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(IDR_MOD_PAK), RT_RCDATA);
+  if (!r) {
+    g_portraits = -2;
+    return;
+  }
+  const auto* data = static_cast<const uint8_t*>(LockResource(LoadResource(nullptr, r)));
+  const DWORD size = SizeofResource(nullptr, r);
+  std::vector<pack::File> files;
+  if (!data || !pack::Read(data, size, &files) || !WriteResource(IDR_MOD_PAK, Bin(game) + L"\\" + kPakName)) {
+    g_portraits = -1;
+    return;
+  }
+  g_portraits = 0;
+  for (const auto& f : files) {
+    std::wstring dest = game + L"\\" + Utf8ToWide(f.path);
+    std::replace(dest.begin(), dest.end(), L'/', L'\\');
+    if (portraits::IsGameFile(dest)) continue;
+    HANDLE h = CreateFileW(dest.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+    if (h == INVALID_HANDLE_VALUE) {
+      g_portraits = -1;
+      return;
+    }
+    DWORD put = 0;
+    const bool ok = WriteFile(h, f.data.data(), static_cast<DWORD>(f.data.size()), &put, nullptr) && put == f.data.size();
+    CloseHandle(h);
+    if (!ok) {
+      g_portraits = -1;
+      return;
+    }
+    ++g_portraits;
+  }
+}
+
+// Builds CS2FreeParty.pak from Trails into Reverie (on a machine that has it): "/makepack".
 std::wstring ReverieDir(const std::wstring& game) {
   std::vector<std::wstring> libs = SteamLibraries();
   // The library holding the game itself: <library>\steamapps\common\<game>.
@@ -252,14 +290,29 @@ std::wstring ReverieDir(const std::wstring& game) {
   return portraits::FindReverie(libs);
 }
 
-void MakePortraits(const std::wstring& game) {
+int MakePack(const std::wstring& game, const std::wstring& out) {
   const std::wstring rev = ReverieDir(game);
-  if (rev.empty()) {
-    g_portraits = -2;
-    return;
-  }
+  if (rev.empty()) return -2;
+  wchar_t tmp[MAX_PATH];
+  GetTempPathW(MAX_PATH, tmp);
+  const std::wstring dir = std::wstring(tmp) + L"CS2FreeParty-pack";
+  CreateDirectoryW(dir.c_str(), nullptr);
   std::wstring error;
-  g_portraits = portraits::Make(game, rev, game + L"\\data\\asset\\D3D11", &error);
+  const int made = portraits::Make(game, rev, dir, &error);
+  if (made <= 0) return -1;
+  std::vector<pack::File> files;
+  for (const auto& name : portraits::Names()) {
+    const std::wstring path = dir + L"\\" + name + L".pkg";
+    std::string data = ReadAll(path);
+    DeleteFileW(path.c_str());
+    if (data.empty()) continue;
+    pack::File f;
+    f.path = "data/asset/D3D11/" + std::string(name.begin(), name.end()) + ".pkg";
+    f.data.assign(data.begin(), data.end());
+    files.push_back(std::move(f));
+  }
+  RemoveDirectoryW(dir.c_str());
+  return pack::Write(out, files) ? static_cast<int>(files.size()) : -1;
 }
 
 Result DoInstall(const std::wstring& game) {
@@ -270,7 +323,7 @@ Result DoInstall(const std::wstring& game) {
   if (!FileExists(ini)) WriteResource(IDR_MOD_INI, ini);  // never overwrite the player's presets
   if (g_writeLang) WritePrivateProfileStringW(L"General", L"Language", LangCode(CurrentLang()), ini.c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.running").c_str());
-  MakePortraits(game);
+  InstallPack(game);
   return kOk;
 }
 
@@ -301,6 +354,7 @@ Result DoUninstall(const std::wstring& game, bool removeSettings) {
   DeleteFileW((bin + L"\\CS2FreeParty.old.log").c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.running").c_str());
   RemoveMadePortraits(game);
+  DeleteFileW((bin + L"\\" + kPakName).c_str());
   if (removeSettings) DeleteFileW((bin + L"\\" + kIniName).c_str());
   return kOk;
 }
@@ -435,12 +489,9 @@ void OnInstall() {
                           L"C'est installé !\n\n"
                           L"Lance le jeu comme d'habitude (depuis Steam), charge ta partie,\n"
                           L"puis appuie sur la touche F8 pour choisir ton équipe.");
-    if (g_portraits > 0)
-      msg += Tr(L"\n\nPortraits of McBurn and Duvalie made from Trails into Reverie.",
-                L"\n\nPortraits de McBurn et Duvalie faits à partir de Trails into Reverie.");
-    else if (g_portraits == -1)
-      msg += Tr(L"\n\nThe portraits of McBurn and Duvalie could not be made from Trails into Reverie.",
-                L"\n\nLes portraits de McBurn et Duvalie n'ont pas pu être faits à partir de Trails into Reverie.");
+    if (g_portraits == -1)
+      msg += Tr(L"\n\nThe mod's data (CS2FreeParty.pak) could not be unpacked.",
+                L"\n\nLes données du mod (CS2FreeParty.pak) n'ont pas pu être décompressées.");
     MessageBoxW(g_wnd, msg.c_str(), Title(), MB_ICONINFORMATION);
   } else {
     SetStatus(Tr(L"The installation did not complete.", L"L'installation n'a pas abouti."), kErr);
@@ -744,15 +795,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     }
     std::wstring game = NormalizePick(ArgAfter(argc, argv, i));
     if (_wcsicmp(argv[i], L"/install") == 0) return game.empty() ? kFailed : DoInstall(game);
-    if (_wcsicmp(argv[i], L"/portraits") == 0) {  // tests: /portraits "<game>" "<output folder>"
-      std::wstring rev = game.empty() ? L"" : ReverieDir(game);
-      if (rev.empty() || argc <= i + 2) return kFailed;
-      std::wstring error;
-      int n = portraits::Make(game, rev, argv[i + 2], &error);
-      if (FILE* f = _wfopen((std::wstring(argv[i + 2]) + L"\\portraits.txt").c_str(), L"w")) {
-        fwprintf(f, L"%d %ls\n", n, error.c_str());
-        fclose(f);
-      }
+    if (_wcsicmp(argv[i], L"/makepack") == 0) {  // /makepack "<game>" "<out.pak>" (needs Reverie)
+      if (game.empty() || argc <= i + 2) return kFailed;
+      const int n = MakePack(game, argv[i + 2]);
       return n > 0 ? kOk : kFailed;
     }
     if (_wcsicmp(argv[i], L"/uninstall") == 0) {

@@ -1,8 +1,9 @@
 #pragma once
-// Portraits of McBurn and Duvalie for Trails of Cold Steel II, made at install time from the
-// player's own Trails into Reverie (same as scripts/make_portraits.py): no image is stored in
-// the mod. New packages under new names in CS2's data/asset/D3D11; the game's files are never
-// changed.
+// Portraits of McBurn and Duvalie for Trails of Cold Steel II, made from Trails into Reverie
+// (portrait, bust, face sheet, battle faces, name plate, S-craft cut-ins), with Crow's packages
+// as templates. Used by "/makepack" to build CS2FreeParty.pak, which the installer embeds and
+// unpacks: players do not need Reverie. New packages under new names in CS2's
+// data/asset/D3D11; the game's files are never changed.
 #include <string>
 #include <vector>
 
@@ -16,7 +17,10 @@ std::wstring FindReverie(const std::vector<std::wstring>& steamLibraries);
 int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::wstring& outDir,
          std::wstring* error);
 
-// The package names this module makes (for the uninstaller).
+// The package names this module makes (for the pack and the uninstaller).
 const std::vector<std::wstring>& Names();
+
+// A package already there and compressed is one of the game's: never replaced.
+bool IsGameFile(const std::wstring& path);
 
 }  // namespace portraits

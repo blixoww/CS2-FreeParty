@@ -10,3 +10,5 @@ PROCEDURE-VERSION.md
 build-main.bat
 build-dev.bat
 .build/
+# Donnees du mod (images issues d un jeu) : jamais versionnees
+assets/CS2FreeParty.pak

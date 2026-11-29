@@ -164,7 +164,8 @@ bool WritePkg(const std::wstring& path, const std::vector<Entry>& files) {
   return WriteFileAll(path, out);
 }
 
-// A package already there and compressed is one of the game's: never replaced.
+}  // namespace
+
 bool IsGameFile(const std::wstring& path) {
   HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
   if (f == INVALID_HANDLE_VALUE) return false;
@@ -174,6 +175,8 @@ bool IsGameFile(const std::wstring& path) {
   CloseHandle(f);
   return !ok || U32(head + 8 + 0x4C) != 0;
 }
+
+namespace {
 
 // --- images ------------------------------------------------------------------------------
 

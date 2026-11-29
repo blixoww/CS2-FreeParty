@@ -130,7 +130,8 @@ Pistes, de la plus simple à la plus complète :
 - Les seules images de McBurn et Duvalie sont leur portrait du carnet (buste 256 px sur fond
   hexagonal) ; `I_SVIS071` est un décor, pas un portrait. Pour un beau résultat, il faut des
   images sources fournies à part.
-- Ces images viennent du jeu ou d'ailleurs : **jamais dans le dépôt public**. Les paquets sont
+- Ces images viennent du jeu ou d'ailleurs : **jamais dans le dépôt public** (voir 2.5 pour le
+  pack de données). Les paquets sont
   fabriqués sur la machine du joueur, à partir de ses propres fichiers.
 
 ### 2.5 Ce qui est fait (branche `dev`)
@@ -149,11 +150,18 @@ Pistes, de la plus simple à la plus complète :
   description) y est ajoutée : Stahlritter Blade (2400, comme Bakuya de Rixia) pour Duvalie,
   Gehenna Ember (2401, comme Purity Fist d'Angelica) pour McBurn. Un emplacement d'arme vide
   reçoit celle du kit.
-- **Images** : `scripts/make_portraits.py` fabrique 14 paquets à partir de Trails into Reverie
-  (McBurn = `C034`, Duvalie = `C035` : portrait de statut, planche de visages, visages, bustes et
-  yeux de combat, en BC7 dans `assets.pka`, LZ4) et des paquets de Crow comme modèles. Ils vont
-  sous de nouveaux noms dans `data/asset/D3D11` ; la désinstallation les retire (seulement
-  s'ils sont non compressés, ceux du jeu l'étant tous).
+- **Images** : 14 paquets faits à partir de Trails into Reverie (McBurn = `C034`, Duvalie =
+  `C035` : portrait de statut, planche de visages, visages, bustes et yeux de combat, en BC7
+  dans `assets.pka`, LZ4) et des paquets de Crow comme modèles (`installer/portraits.cpp` :
+  décodeur BC7 dont les tables de partition ont été mesurées sur un décodeur de référence).
+- **Pack de données** `CS2FreeParty.pak` (`installer/pack.h`) : fichiers compressés en LZMS
+  (API de compression de Windows, `cabinet.dll`, chargée à l'exécution), chacun avec son chemin
+  dans le jeu. Fabriqué une fois par `CS2FreeParty-Setup.exe /makepack "<jeu>" "<sortie>"` sur
+  une machine qui a Reverie, posé en `assets/CS2FreeParty.pak` (non versionné) et embarqué par
+  `build.bat` s'il existe. À l'installation, il est déposé à côté de la DLL et ses fichiers
+  sont extraits dans le jeu, sous de nouveaux noms : le joueur n'a pas besoin de Reverie. La
+  désinstallation retire le pack et les paquets (seulement s'ils sont non compressés, ceux du
+  jeu l'étant tous).
 - **Sauvegardes** : une partie sauvegardée avec leurs armes ou leurs crafts contient des ids
   que seule la branche `dev` connaît.
 

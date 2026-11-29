@@ -5,6 +5,7 @@
 #include "icon.rc"
 IDR_MOD_DLL RCDATA "build/xinput9_1_0.dll"
 IDR_MOD_INI RCDATA "CS2FreeParty.ini"
+#include "pak.rc"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION 1,0,0,0

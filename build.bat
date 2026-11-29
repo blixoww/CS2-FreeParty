@@ -31,11 +31,18 @@ if exist assets\custom.ico (
 ) else (
   echo IDI_APP ICON "assets/logo.ico"> build\icon.rc
 )
+rem Donnees : assets\CS2FreeParty.pak si il existe (local, non versionne ; installer /makepack).
+if exist assets\CS2FreeParty.pak (
+  echo IDR_MOD_PAK RCDATA "assets/CS2FreeParty.pak"> build\pak.rc
+  echo       donnees du mod : assets\CS2FreeParty.pak
+) else (
+  type nul > build\pak.rc
+)
 "%RC%" -I installer -I build -i installer\installer.rc -o build\installer_res.o
 if errorlevel 1 exit /b 1
 
 echo [3/3] Installateur (CS2FreeParty-Setup.exe)
-"%CXX%" %FLAGS% %THEME% -municode -mwindows installer\installer.cpp installer\portraits.cpp build\installer_res.o ^
+"%CXX%" %FLAGS% %THEME% -municode -mwindows installer\installer.cpp installer\portraits.cpp installer\pack.cpp build\installer_res.o ^
   -o dist\CS2FreeParty-Setup.exe -lole32 -lshell32 -lcomctl32 -ladvapi32 -luuid -lgdi32 -lmsimg32 -ldwmapi
 if errorlevel 1 exit /b 1
 
