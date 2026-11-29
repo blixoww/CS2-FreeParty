@@ -265,20 +265,24 @@ const void* HolderScript(void* actor) {
   return *reinterpret_cast<void**>(holder + 0xB4);
 }
 
-// Done once per mecha actor, at most 5 attempts, never touching Altina's own animations.
+// Done once each time Altina becomes the controlled character (at most 5 attempts), never
+// touching Altina's own animations. Switching characters can unload the mecha's battle
+// package (it then appears but stays still, its blow having no clip to play): so the
+// preparation is forgotten whenever she stops being controlled (HideMechaIfShown).
+void* g_mechaDone = nullptr;
+void* g_mechaTried = nullptr;
+int g_mechaAttempts = 0;
+
 void PrepareMecha(void* altina) {
-  static void* s_done = nullptr;
-  static void* s_tried = nullptr;
-  static int s_attempts = 0;
   uint16_t childId = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(altina) + 0x984);
   void* mecha = childId != 0xFFFF ? game::FindFieldActor(childId) : nullptr;
-  if (!mecha || mecha == s_done) return;
-  if (mecha != s_tried) {
-    s_tried = mecha;
-    s_attempts = 0;
+  if (!mecha || mecha == g_mechaDone) return;
+  if (mecha != g_mechaTried) {
+    g_mechaTried = mecha;
+    g_mechaAttempts = 0;
   }
-  if (s_attempts >= 5) return;
-  ++s_attempts;
+  if (g_mechaAttempts >= 5) return;
+  const int s_attempts = ++g_mechaAttempts;
   if (!HolderScript(mecha)) game::LoadActorAniScript(mecha, "npc079");
   if (!HolderScript(mecha)) {
     Log("mecha: animation script NOT loaded (attempt %d)", s_attempts);
@@ -286,7 +290,7 @@ void PrepareMecha(void* altina) {
   }
   bool ok = game::RunActorAni(mecha, "Ani_BT1_Load", 3);
   Log("mecha: animation script ready, battle pack %s", ok ? "loaded" : "failed");
-  s_done = mecha;
+  g_mechaDone = mecha;
 }
 }  // namespace
 
@@ -301,7 +305,10 @@ uint8_t* g_lastMecha = nullptr;
 }
 
 void HideMechaIfShown() {
-  // Altina no longer controlled: never leave her mecha standing somewhere.
+  // Altina no longer controlled: prepare her mecha again next time, and never leave it
+  // standing somewhere.
+  g_mechaDone = nullptr;
+  g_mechaTried = nullptr;
   if (!g_lastMecha || game::FindFieldActor(71) != g_lastMecha) return;
   auto* flags = reinterpret_cast<uint32_t*>(g_lastMecha + 0x3D4);
   if (!(*flags & 0x80)) *flags |= 0x80 | 0x20;
