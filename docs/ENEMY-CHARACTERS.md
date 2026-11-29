@@ -107,6 +107,26 @@ Options, from the simplest to the most complete:
 3. purpose-made images, shipped with the mod and loaded instead (Falcom's compressed `.phyre`
    format to produce).
 
+### 2.4 Making images (option 3)
+
+- **`.pkg` package**: `u32 0`, `u32 n`, then `n` entries of `0x50` bytes (name on `0x40`, final
+  size, stored size, offset, flags). Flag 1 = compressed, 2 = 4-byte checksum first. The reader
+  (`0x41AD80`) accepts an **uncompressed** entry (flag 0): no compressor needed.
+- **Compression** (`0x41AA50`): header `u32 final size, u32 compressed size, u32 marker`. A byte
+  other than the marker is copied; `marker, marker` gives the marker; `marker, d, n` copies `n`
+  bytes from `d` bytes back (`d - 1` if `d` is above the marker).
+- **Texture** (`.phyre`, PhyreEngine): a header (2657 bytes for `ch23`) then raw pixels,
+  **bottom-up**. Width and height (`u32`, unaligned) follow the image path. `I_CHR` and
+  `I_CHR_BU`: 1024 x 1024 RGBA, no mipmap; `I_CHR_F`: 256 x 256 RGBA, a **sheet** of sprites
+  (faces at several sizes, name, icons); notebook portraits: 256 x 256 ARGB with mipmaps.
+- Crow's internal names (`ch23`, `chbu23`, `chf_23`) are as long as McBurn's (`ch27`...): his
+  files serve as templates, renamed at equal length, pixels replaced.
+- McBurn's and Duvalie's only images are their notebook portrait (256 px bust on a hexagon
+  background); `I_SVIS071` is a scenery, not a portrait. A good result needs source images
+  supplied separately.
+- These images come from the game or elsewhere: **never in the public repository**. Packages
+  are built on the player's machine, from their own files.
+
 ## 3. Planned steps
 
 1. **(this build)** McBurn and Duvalie selectable in F8 ("Enemies" group), stats copied from

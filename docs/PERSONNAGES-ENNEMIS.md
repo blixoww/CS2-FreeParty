@@ -110,6 +110,29 @@ Pistes, de la plus simple à la plus complète :
 3. des images faites exprès, livrées avec le mod et chargées à la place (format `.phyre`
    compressé de Falcom à produire).
 
+### 2.4 Fabriquer des images (option 3)
+
+- **Paquet `.pkg`** : `u32 0`, `u32 n`, puis `n` entrées de `0x50` octets (nom sur `0x40`, taille
+  finale, taille stockée, position, drapeaux). Drapeau 1 = compressé, 2 = somme de contrôle de
+  4 octets en tête. Le lecteur (`0x41AD80`) accepte une entrée **sans compression** (drapeau 0) :
+  pas besoin d'écrire un compresseur.
+- **Compression** (`0x41AA50`) : en-tête `u32 taille finale, u32 taille compressée, u32
+  marqueur`. Un octet différent du marqueur est copié ; `marqueur, marqueur` donne le marqueur ;
+  `marqueur, d, n` recopie `n` octets situés `d` octets en arrière (`d - 1` si `d` dépasse le
+  marqueur).
+- **Texture** (`.phyre`, PhyreEngine) : un en-tête (2657 octets pour `ch23`) puis les pixels
+  bruts, **de bas en haut**. Largeur et hauteur (`u32`, non alignés) suivent le chemin de
+  l'image. `I_CHR` et `I_CHR_BU` : 1024 × 1024 RGBA sans mipmap ; `I_CHR_F` : 256 × 256 RGBA,
+  une **planche** de vignettes (visages à plusieurs tailles, nom, icônes) ; portraits du carnet :
+  256 × 256 ARGB avec mipmaps.
+- Les noms internes de Crow (`ch23`, `chbu23`, `chf_23`) ont la même longueur que ceux de
+  McBurn (`ch27`…) : ses fichiers servent de modèle, renommés à longueur égale, pixels remplacés.
+- Les seules images de McBurn et Duvalie sont leur portrait du carnet (buste 256 px sur fond
+  hexagonal) ; `I_SVIS071` est un décor, pas un portrait. Pour un beau résultat, il faut des
+  images sources fournies à part.
+- Ces images viennent du jeu ou d'ailleurs : **jamais dans le dépôt public**. Les paquets sont
+  fabriqués sur la machine du joueur, à partir de ses propres fichiers.
+
 ## 3. Étapes prévues
 
 1. **(cette version)** McBurn et Duvalie sélectionnables dans F8 (groupe « Ennemis »), stats
