@@ -89,7 +89,9 @@ inline constexpr CraftDef kEnemyCrafts[] = {
     {676, 27, 616, "AniBtlSCraft00", "Incandescent Hellfire",
      "[Attack - All]\n(Class 4S) A giant explosion that reduces all to nothing.",
      12, 100, 100, 1, 450, 45, 0, 0, 100, 255},
-    // Duvalie (29): bases Flame Impact (physical craft with an ailment), Ragna Bringer
+    // Duvalie (29): bases Flame Impact (area with an ailment), Arc Slash (line), Armor Breaker (one
+    // target), Ragna Bringer (S-craft). The base must have the same shape: a line copied from an
+    // area craft had no range.
     {680, 29, 204, "AniBtlCraft00", "Flame Brand",
      "[Attack (Set) - Area (L) - Burn (50%)]\n(Class A) Burns foes with a blazing sword technique. Unbalance+10%.",
      2, 3, 6, 1, 130, 15, 50, 3, 30, 10},
@@ -99,10 +101,10 @@ inline constexpr CraftDef kEnemyCrafts[] = {
     {682, 29, 204, "AniBtlCraft02", "Storm Brand",
      "[Attack (Set) - Area (L) - Seal (50%)]\n(Class A) Shocks foes with crackling lightning. Unbalance+10%.",
      2, 3, 6, 1, 130, 11, 50, 3, 30, 10},
-    {683, 29, 204, "AniBtlCraft03", "Swift Slash",
+    {683, 29, 202, "AniBtlCraft03", "Swift Slash",  // base: Arc Slash (a real line craft)
      "[Attack (Set) - Line (S)]\n(Class B) Closes the gap in an instant. Unbalance+30%.",
      11, 100, 2, 1, 120, 45, 0, 0, 20, 30},
-    {684, 29, 204, "AniBtlCraft04", "Bladelord Specter",
+    {684, 29, 260, "AniBtlCraft04", "Bladelord Specter",  // base: Armor Breaker (one target)
      "[Attack - Single]\n(Class S+) A body-split technique learned from the Bladelord. Unbalance+20%.",
      1, 1, 1, 1, 170, 45, 0, 0, 40, 20},
     {696, 29, 616, "AniBtlSCraft00", "Prism Caliber",
