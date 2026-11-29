@@ -23,6 +23,9 @@ struct CharInfo {
   // Battle status record to use (t_status / t_mons name) when the game has none for this id:
   // the mod adds "id -> record" to the game's table. nullptr = the game already has one.
   const char* battleStatus = nullptr;
+  // Character whose party data (orbment slots, character data, link abilities) is copied for
+  // this one when the game has none. 0xFFFF = the game already has them.
+  uint16_t dataDonor = 0xFFFF;
 };
 
 constexpr uint16_t kNoItem = 0xFFFF;
@@ -54,8 +57,8 @@ inline constexpr CharInfo kChars[] = {
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
     // dev: no weapon, master quartz, crafts nor party data in the game; their boss record for now.
-    {27, L"McBurn", kNoItem, kNoItem, kGroupEnemy, {}, 2, 1, false, "npc071"},
-    {29, L"Duvalie", kNoItem, kNoItem, kGroupEnemy, {}, 2, 1, false, "npc073"},
+    {27, L"McBurn", kNoItem, 3224, kGroupEnemy, {}, 2, 1, false, "npc071", 23},   // Vermillion; data as Crow
+    {29, L"Duvalie", kNoItem, 3225, kGroupEnemy, {}, 2, 1, false, "npc073", 3},   // Murakumo; data as Laura
 };
 
 inline const CharInfo* FindChar(uint16_t id) {

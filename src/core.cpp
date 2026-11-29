@@ -149,8 +149,10 @@ void Tick() {
     static DWORD s_nextStatus = 0;
     if (static_cast<LONG>(GetTickCount() - s_nextStatus) >= 0) {
       s_nextStatus = GetTickCount() + 2000;
-      for (const auto& c : kChars)
+      for (const auto& c : kChars) {
         if (c.battleStatus) game::EnsureBattleStatus(c.id, c.battleStatus);
+        if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
+      }
     }
   }
 

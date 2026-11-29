@@ -121,6 +121,16 @@ float EnsureFieldAttackReach(uint16_t id);
 // Main thread only.
 int EnsureBattleStatus(uint16_t id, const char* key);
 
+// Party data the game only has for ids 0-23, copied from `donor` for `id` when missing:
+//  - orbment slots, t_slot "SlotEp": [game+0x108360] +0x20/+0x24, 0x16 bytes, (u16 id, u16
+//    slot) looked up by 0x519C40;
+//  - character data, t_chrdata "CharData": [game+0x108314] +0x20/+0x24, 0x18 bytes, u16 id at
+//    +0 and a unique u16 order at +2 (a new one is given);
+//  - link abilities, t_linkab "LinkAbList": [game+0x108330] +0x20/+0x24, 0x10 bytes, (u16 id,
+//    u16 level) looked up by 0x51BAF0.
+// Returns the number of tables changed, -1 if they are not there yet. Main thread only.
+int EnsurePartyData(uint16_t id, uint16_t donor);
+
 // A field monster hit by `attackerId`'s field attack, decided as the game does when an attack
 // effect touches one (0x538B00), for the characters whose attack effect has no field
 // collision (Altina, Crow):

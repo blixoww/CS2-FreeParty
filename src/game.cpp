@@ -2,6 +2,7 @@
 
 #include <windows.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -376,6 +377,67 @@ int EnsureBattleStatus(uint16_t id, const char* key) {
   *pairCount = (np + 1) | 0x80000000;
   Log("battle status: char %u -> record '%s' (%u entries)", id, key, np + 1);
   return 1;
+}
+
+namespace {
+// Adds copies of `donor`'s records (u16 id at +0) under `id`, in a new array that the game
+// does not own (high bit of the count). 1 = added, 0 = `id` already has records, -1 = no
+// table or no donor record. `fix` adjusts each copy.
+template <typename Fix>
+int CloneRecords(uint32_t tableOff, uint32_t countOff, size_t recSize, uint16_t donor, uint16_t id,
+                 const char* what, Fix fix) {
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + tableOff);
+  if (!table || !Readable(table + countOff, 8)) return -1;
+  auto* count = reinterpret_cast<uint32_t*>(table + countOff);
+  auto** data = reinterpret_cast<uint8_t**>(table + countOff + 4);
+  const uint32_t n = *count & 0x7FFFFFFF;
+  if (!n || n > 4096 || !Readable(*data, n * recSize)) return -1;
+  uint32_t copies = 0;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint16_t rid = *reinterpret_cast<const uint16_t*>(*data + i * recSize);
+    if (rid == id) return 0;
+    copies += rid == donor;
+  }
+  if (!copies) return -1;
+  auto* grown = static_cast<uint8_t*>(
+      VirtualAlloc(nullptr, (n + copies) * recSize, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!grown) return -1;
+  memcpy(grown, *data, n * recSize);
+  uint8_t* out = grown + n * recSize;
+  for (uint32_t i = 0; i < n; ++i) {
+    const uint8_t* r = *data + i * recSize;
+    if (*reinterpret_cast<const uint16_t*>(r) != donor) continue;
+    memcpy(out, r, recSize);
+    *reinterpret_cast<uint16_t*>(out) = id;
+    fix(out, grown, n);
+    out += recSize;
+  }
+  *data = grown;
+  *count = (n + copies) | 0x80000000;
+  Log("party data: %s of char %u copied for char %u (%u records)", what, donor, id, copies);
+  return 1;
+}
+}  // namespace
+
+int EnsurePartyData(uint16_t id, uint16_t donor) {
+  if (!Ready() || id >= kMaxCharId || donor >= kMaxCharId) return -1;
+  auto none = [](uint8_t*, const uint8_t*, uint32_t) {};
+  int changed = 0, missing = 0;
+  auto add = [&](int r) { changed += r > 0; missing += r < 0; };
+  add(CloneRecords(0x108360, 0x20, 0x16, donor, id, "orbment slots", none));
+  add(CloneRecords(0x108330, 0x20, 0x10, donor, id, "link abilities", none));
+  // Character data: the order at +2 must stay unique (the game also looks characters up by it).
+  add(CloneRecords(0x108314, 0x20, 0x18, donor, id, "character data",
+                   [](uint8_t* rec, const uint8_t* all, uint32_t n) {
+                     uint16_t top = 0;
+                     for (uint32_t i = 0; i < n; ++i)
+                       top = std::max<uint16_t>(top, *reinterpret_cast<const uint16_t*>(all + i * 0x18 + 2));
+                     // Copies made earlier in this array (other new characters) count too.
+                     for (const uint8_t* r = all + n * 0x18; r < rec; r += 0x18)
+                       top = std::max<uint16_t>(top, *reinterpret_cast<const uint16_t*>(r + 2));
+                     *reinterpret_cast<uint16_t*>(rec + 2) = static_cast<uint16_t>(top + 1);
+                   }));
+  return missing ? -1 : changed;
 }
 
 namespace {
