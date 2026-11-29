@@ -88,7 +88,8 @@ void WriteMine() {
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
     // Characters the game never makes playable: brought up to Rean when below his level.
     // Decided from the loaded save itself (an older save puts them back at their low level).
-    if (g_cfg.copyReanStats && c && c->group == kGroupExperimental) game::CopyStatsFromRean(id);
+    if (g_cfg.copyReanStats && c && (c->group == kGroupExperimental || c->group == kGroupEnemy))
+      game::CopyStatsFromRean(id);
   }
   game::WriteParty(team, game::ReserveOf(team), false);
   g_lastWritten = game::ReadParty();
@@ -140,6 +141,17 @@ void Tick() {
     for (auto id : g_snap.gameParty) preload.push_back(id);
     for (auto id : g_cfg.team) preload.push_back(id);
     hook::SetPreload(preload);
+  }
+
+  // Characters the game has no battle status for (bosses): link them to a record, once the
+  // tables are loaded, and again if the game rebuilds them (checked every 2 s).
+  {
+    static DWORD s_nextStatus = 0;
+    if (static_cast<LONG>(GetTickCount() - s_nextStatus) >= 0) {
+      s_nextStatus = GetTickCount() + 2000;
+      for (const auto& c : kChars)
+        if (c.battleStatus) game::EnsureBattleStatus(c.id, c.battleStatus);
+    }
   }
 
   const game::Party cur = game::ReadParty();

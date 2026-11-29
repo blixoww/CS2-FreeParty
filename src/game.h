@@ -114,6 +114,13 @@ bool RunActorAni(void* actor, const char* function, int slot = 0);
 // a negative value if the table is not there. Main thread only.
 float EnsureFieldAttackReach(uint16_t id);
 
+// Battle status lookup by character (0x51C700): [game+0x108318] +0x40 count / +0x44 array of
+// {u16 id, name} pairs, the name being a status record (t_status "status_p" or t_mons
+// "status", +0x20 count / +0x24 array of 0xE4 bytes). Adds `id -> key` if `id` has no entry
+// and a record named `key` exists. Returns 1 if added, 0 if already there, -1 if not possible.
+// Main thread only.
+int EnsureBattleStatus(uint16_t id, const char* key);
+
 // A field monster hit by `attackerId`'s field attack, decided as the game does when an attack
 // effect touches one (0x538B00), for the characters whose attack effect has no field
 // collision (Altina, Crow):

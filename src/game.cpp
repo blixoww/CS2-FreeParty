@@ -323,6 +323,62 @@ float EnsureFieldAttackReach(uint16_t id) {
 }
 
 namespace {
+// The game's strings are pointers whose low bit says "not mine, never free" (readers use
+// p - (p & 1)). Copies `s` into memory that is never freed and returns it tagged that way.
+uint32_t ForeignString(const char* s) {
+  const size_t n = strlen(s) + 1;
+  auto* p = static_cast<char*>(VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!p) return 0;
+  memcpy(p, s, n);
+  return reinterpret_cast<uint32_t>(p) | 1;
+}
+
+const char* GameString(uint32_t tagged) {
+  return reinterpret_cast<const char*>(tagged - (tagged & 1));
+}
+}  // namespace
+
+int EnsureBattleStatus(uint16_t id, const char* key) {
+  constexpr size_t kStatusRec = 0xE4, kPair = 8;
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108318);
+  if (!table || !Readable(table + 0x20, 0x28)) return -1;
+  auto* pairCount = reinterpret_cast<uint32_t*>(table + 0x40);
+  auto** pairs = reinterpret_cast<uint8_t**>(table + 0x44);
+  const uint32_t np = *pairCount & 0x7FFFFFFF;
+  if (np > 256 || (np && (!*pairs || !Readable(*pairs, np * kPair)))) return -1;
+  for (uint32_t i = 0; i < np; ++i)
+    if (*reinterpret_cast<const uint16_t*>(*pairs + i * kPair) == id) return 0;
+
+  // The record must exist (t_mons or t_status), otherwise the entry would lead nowhere.
+  const uint32_t nr = *reinterpret_cast<uint32_t*>(table + 0x20) & 0x7FFFFFFF;
+  const uint8_t* recs = *reinterpret_cast<uint8_t**>(table + 0x24);
+  if (!nr || nr > 4096 || !Readable(recs, nr * kStatusRec)) return -1;
+  bool found = false;
+  for (uint32_t i = 0; i < nr && !found; ++i) {
+    const uint32_t name = *reinterpret_cast<const uint32_t*>(recs + i * kStatusRec);
+    const char* s = GameString(name);
+    found = name && Readable(s, 1) && strcmp(s, key) == 0;
+  }
+  if (!found) {
+    Log("battle status: no record '%s' for char %u", key, id);
+    return -1;
+  }
+
+  const uint32_t tagged = ForeignString(key);
+  if (!tagged) return -1;
+  // New array (never freed; the high bit of the count tells the game it does not own it).
+  auto* grown = static_cast<uint8_t*>(VirtualAlloc(nullptr, (np + 1) * kPair, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!grown) return -1;
+  if (np) memcpy(grown, *pairs, np * kPair);
+  *reinterpret_cast<uint16_t*>(grown + np * kPair) = id;
+  *reinterpret_cast<uint32_t*>(grown + np * kPair + 4) = tagged;
+  *pairs = grown;
+  *pairCount = (np + 1) | 0x80000000;
+  Log("battle status: char %u -> record '%s' (%u entries)", id, key, np + 1);
+  return 1;
+}
+
+namespace {
 const uint8_t* ReachRecord(uint16_t id) {
   auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108318);
   if (!table || !Readable(table + 0x28, 8)) return nullptr;

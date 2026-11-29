@@ -7,7 +7,8 @@
 #include <cwchar>
 #include <string>
 
-enum CharGroup { kGroupClassVII = 0, kGroupGuest = 1, kGroupExperimental = 2 };
+// kGroupEnemy (dev branch): bosses of the story with no party data at all in the game.
+enum CharGroup { kGroupClassVII = 0, kGroupGuest = 1, kGroupExperimental = 2, kGroupEnemy = 3 };
 
 struct CharInfo {
   uint16_t id;
@@ -19,6 +20,9 @@ struct CharInfo {
                        // character has none (Class VII already has theirs in the data)
   uint8_t range, area;  // battle attack range / area (stat words 16/17), set if still 0
   bool battleAnimsOnField;  // no field animation pack (HS1): load the battle one when leading
+  // Battle status record to use (t_status / t_mons name) when the game has none for this id:
+  // the mod adds "id -> record" to the game's table. nullptr = the game already has one.
+  const char* battleStatus = nullptr;
 };
 
 constexpr uint16_t kNoItem = 0xFFFF;
@@ -49,6 +53,9 @@ inline constexpr CharInfo kChars[] = {
     {21, L"Rixia", 2265, 3228, kGroupExperimental, {580, 581, 582, 596}, 1, 1, false},     // Bakuya / Calamity
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
+    // dev: no weapon, master quartz, crafts nor party data in the game; their boss record for now.
+    {27, L"McBurn", kNoItem, kNoItem, kGroupEnemy, {}, 2, 1, false, "npc071"},
+    {29, L"Duvalie", kNoItem, kNoItem, kGroupEnemy, {}, 2, 1, false, "npc073"},
 };
 
 inline const CharInfo* FindChar(uint16_t id) {
