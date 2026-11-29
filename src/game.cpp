@@ -90,6 +90,8 @@ const Signature kSignatures[] = {
     {0x444A00, "\x55\x8B\xEC\x83\xEC\x14\x56\x8B\xF1\x8D", 10},  // object radius
     {0x541F10, "\x55\x8B\xEC\x83\xEC\x40\x53\x57\x8B\x7D", 10},  // line of sight
     {0x552430, "\x55\x8B\xEC\x83\xEC\x60\x53\x56\x57\x68", 10},  // break a field object
+    {0x5960E0, "\x55\x8B\xEC\x83\xEC\x18\x53\x56\x8B\x75", 10},  // rebuild a character's arts
+    {0x533630, "\xA1\x54\xD4\xA7\x00\x05\xE8\x37\x18\x00", 10},  // party data getter
 };
 
 alignas(16) uint16_t g_partyBuf[16];
@@ -575,41 +577,64 @@ int EnsureModelFixes() {
   return changed;
 }
 
-int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n) {
-  constexpr uint16_t kGivenMark = 2;  // level of slot 0 once the starter quartz were given
+int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n, size_t firstNew) {
+  constexpr uint16_t kPartial = 2, kDone = 3;  // level of slot 0 once given
   if (!Ready() || id == 0 || id >= kMaxCharId || !quartz) return 0;
   auto* orb = reinterpret_cast<uint16_t*>(Obj() + kOffOrb + id * kOrbStride);
   auto* levels = reinterpret_cast<uint16_t*>(Obj() + 0x183F84) + id * 9;
-  if (levels[0] >= kGivenMark) return 0;  // already given once (saved with the game)
-  for (int s = 1; s <= 8; ++s)
-    if (orb[s] != kEmptySlot) return 0;
-  // Element restriction of each slot (0 = any).
+  if (levels[0] >= kDone) return 0;
+  const bool topUp = levels[0] == kPartial;
+  if (!topUp)
+    for (int s = 1; s <= 8; ++s)
+      if (orb[s] != kEmptySlot) return 0;
+  // Element restrictions and line order of the slots.
   uint16_t restrict[9] = {};
+  int order[8] = {1, 2, 3, 4, 5, 6, 7, 8};
   auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108328);
-  if (table && Readable(table + 0x20, 8)) {
+  if (table && Readable(table + 0x20, 0x10)) {
     const uint32_t nb = *reinterpret_cast<uint32_t*>(table + 0x20) & 0x7FFFFFFF;
-    const uint8_t* recs = *reinterpret_cast<uint8_t**>(table + 0x24);
-    if (nb && nb < 1024 && Readable(recs, nb * 0x14))
+    const uint8_t* base = *reinterpret_cast<uint8_t**>(table + 0x24);
+    if (nb && nb < 1024 && Readable(base, nb * 0x14))
       for (uint32_t i = 0; i < nb; ++i)
-        if (*reinterpret_cast<const uint16_t*>(recs + i * 0x14) == id) {
-          memcpy(restrict + 1, recs + i * 0x14 + 4, 8 * sizeof(uint16_t));
+        if (*reinterpret_cast<const uint16_t*>(base + i * 0x14) == id) {
+          memcpy(restrict + 1, base + i * 0x14 + 4, 8 * sizeof(uint16_t));
           break;
         }
+    const uint32_t nl = *reinterpret_cast<uint32_t*>(table + 0x28) & 0x7FFFFFFF;
+    const uint8_t* lines = *reinterpret_cast<uint8_t**>(table + 0x2C);
+    if (nl && nl < 1024 && Readable(lines, nl * 0x14)) {
+      int k = 0;
+      for (uint16_t line = 0; line < 8 && k < 8; ++line)
+        for (uint32_t i = 0; i < nl; ++i) {
+          const auto* r = reinterpret_cast<const uint16_t*>(lines + i * 0x14);
+          if (r[0] != id || r[1] != line) continue;
+          for (int j = 0; j < 8 && k < 8 && r[2 + j] >= 1 && r[2 + j] <= 8; ++j) order[k++] = r[2 + j];
+        }
+      if (k != 8)  // not a full layout: keep the plain order
+        for (int j = 0; j < 8; ++j) order[j] = j + 1;
+    }
   }
   auto fits = [&](int s, uint16_t q) {
     return orb[s] == kEmptySlot && levels[s] && (!restrict[s] || QuartzElement(q) == restrict[s]);
   };
-  bool used[8] = {};
-  int placed = 0;
-  // Its own slot first (as the game's scene places it), then any other slot that fits.
+  auto equipped = [&](uint16_t q) {
+    for (int s = 1; s <= 8; ++s)
+      if (orb[s] == q) return true;
+    return false;
+  };
+  bool wanted[8] = {}, used[8] = {};
   for (size_t k = 0; k < n && k < 8; ++k)
-    if (quartz[k] && fits(static_cast<int>(k) + 1, quartz[k])) {
-      orb[k + 1] = quartz[k];
+    wanted[k] = quartz[k] && (!topUp || (k >= firstNew && !equipped(quartz[k])));
+  int placed = 0;
+  // Its own slot first (as the game's scenes place it), then any other slot that fits.
+  for (size_t k = 0; k < n && k < 8; ++k)
+    if (wanted[k] && fits(order[k], quartz[k])) {
+      orb[order[k]] = quartz[k];
       used[k] = true;
       ++placed;
     }
   for (size_t k = 0; k < n && k < 8; ++k) {
-    if (used[k] || !quartz[k]) continue;
+    if (!wanted[k] || used[k]) continue;
     for (int s = 1; s <= 8; ++s)
       if (fits(s, quartz[k])) {
         orb[s] = quartz[k];
@@ -617,9 +642,19 @@ int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n) {
         break;
       }
   }
-  levels[0] = kGivenMark;
-  Log("starter quartz for char %u: %d placed (marked as given)", id, placed);
+  levels[0] = kDone;
+  Log("starter quartz for char %u: %d placed%s", id, placed, topUp ? " (completing an earlier version)" : "");
   return placed;
+}
+
+bool RebuildArts(uint16_t id) {
+  if (!Ready() || id >= kMaxCharId) return false;
+  using Getter = void*(__cdecl*)();
+  using Rebuild = void(__thiscall*)(void* party, uint32_t id);
+  void* party = reinterpret_cast<Getter>(0x533630)();
+  if (!party) return false;
+  reinterpret_cast<Rebuild>(0x5960E0)(party, id);
+  return true;
 }
 
 bool GiveWeaponIfNone(uint16_t id, uint16_t weapon) {

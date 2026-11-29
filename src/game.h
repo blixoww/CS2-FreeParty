@@ -134,14 +134,22 @@ int EnsureBattleStatus(uint16_t id, uint16_t donor, const char* script);
 // Returns the number of tables changed, -1 if they are not there yet. Main thread only.
 int EnsurePartyData(uint16_t id, uint16_t donor);
 
-// Puts the starter quartz (slots 1-8, 0 = none) in character `id`'s orbment, once: only if it
-// holds no quartz at all and was never given them. Each quartz goes to its own slot if that
-// slot is unlocked and its element fits (t_orb "BaseList": [game+0x108328] +0x20/+0x24, 0x14
-// bytes: id, line count, 8 element restrictions, 0 = any), otherwise to another one that fits.
-// "Given" is saved with the game: the level of slot 0 (the master quartz slot, never upgraded,
-// 1 for everyone) is set to 2. Slot levels: game + 0x183F84 + (id * 9 + slot) * 2.
+// Puts the starter quartz in character `id`'s orbment, once. `quartz` lists them by position
+// along the orbment's lines (t_orb "OrbLineList": [game+0x108328] +0x28/+0x2C, 0x14 bytes:
+// id, line, slots... 0xFFFF), as the game's scenes number them. Each goes to its slot if that
+// slot fits its element (t_orb "BaseList": +0x20/+0x24, 0x14 bytes: id, line count, the 8
+// slots' element restriction, 0 = any), otherwise to another one that fits.
+// Saved with the game in the level of slot 0 (the master quartz slot, never upgraded, 1 for
+// everyone): 2 = an earlier, partial version gave some (only the missing ones from position
+// `firstNew` on are added, into empty slots), 3 = done. A fresh character (1) gets all of them
+// only if it holds no quartz at all. Slot levels: game + 0x183F84 + (id * 9 + slot) * 2.
 // Returns the number placed.
-int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n);
+int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n, size_t firstNew);
+
+// The game's arts list of a character (game + 0x183E04 + id * 8, magic ids) is only rebuilt
+// when its orbment changes in the menu: rebuilt here (0x5960E0 on 0x533630(), as the game does)
+// after quartz are put in by the mod.
+bool RebuildArts(uint16_t id);
 
 // Adds the crafts of kEnemyCrafts to the craft table, t_magic "magic": [game+0x1082EC]
 // +0x20/+0x24, 0x50 bytes, looked up by id (0x519A80). Layout (loader 0x50E670): +0 id, +2

@@ -135,46 +135,67 @@ inline constexpr ModelFix kModelFixes[] = {
     {29, "C_NPC073_C00", "C_NPC073"},  // Duvalie: her armour, as in battle (her clips are for it)
 };
 
-// Starter quartz, slots 1 to 8 (0 = none). Story characters: the quartz their first joining
-// scene equips ("66 03 <char> <quartz> <slot> 01" in data/scripts/scena), so that a character
-// taken earlier gets what the game would give. The others (never playable at this point):
-// builds of the mod, mostly tier 2, rarer ones for McBurn (Ouroboros' strongest Enforcer).
-// Given once (see GiveQuartzIfNone), to an orbment with no quartz at all.
+// Starter quartz, 8 per character, by position along the orbment's lines (t_orb "OrbLineList",
+// the numbering of the scenes' "66 03 <char> <quartz> <position> 01"). Story characters: the
+// quartz their first joining scene equips (the first `story` ones), completed up to 8 with
+// quartz of the same tier fitting the slots' elements. The others (never playable at this
+// point): builds of the mod, mostly tier 2, rarer ones for McBurn (Ouroboros' strongest
+// Enforcer). Given once (see GiveQuartzIfNone), to an orbment with no quartz at all.
 struct QuartzBuild {
   uint16_t id;
+  uint8_t story;  // how many come from the story scene
   uint16_t quartz[8];
 };
 inline constexpr QuartzBuild kStarterQuartz[] = {
-    {1, {3401, 3305, 3562, 3557}},              // Alisa (r0820)
-    {2, {3450, 3360, 3550, 3363}},              // Elliot (r0040)
-    {3, {3406, 3415, 3363, 3410}},              // Laura (m1010)
-    {4, {3607, 3559, 3309, 3314}},              // Machias (t1580)
-    {5, {3402, 3456, 3609, 3557}},              // Emma (m1010)
-    {6, {3551, 3452, 3461, 3610}},              // Jusis (r0205)
-    {7, {3455, 3500, 3458, 3410}},              // Fie (r0040)
-    {8, {3451, 3457, 3465, 3507}},              // Gaius (t4501)
-    {9, {3306, 3407, 3363, 3460}},              // Millium (r0820)
-    {11, {3409, 3515, 3411, 3310}},             // Sara (t4040)
-    {12, {3574, 3428, 3509, 3412}},             // Angelica (m3500)
-    {13, {3603, 3305, 3308, 3456, 3354, 3304}}, // Towa (m3500)
-    {14, {3501, 3356, 3510, 3609}},             // Sharon (t4040)
-    {15, {3351, 3605, 3368, 3559}},             // Claire (t4040)
-    {16, {3604, 3504, 3451, 3550}},             // Toval (t4000)
-    {17, {3600, 3358}},                         // Elise (t4000)
-    {18, {3556, 3554, 3405, 3555, 3406, 3558}}, // Alfin (m3500)
-    {20, {3332, 3572, 3330, 3383, 3429, 3308}}, // Lloyd (m5000)
-    {21, {3480, 3433, 3625, 3359, 3475, 3570}}, // Rixia (m5000)
-    // Mod builds. Clotilde (arts): Mind 2, EP 2, Cast 1, EP Cut 1, Shield 2, Action 1, HP 1, Fortuna R
-    {19, {3610, 3608, 3512, 3557, 3364, 3507, 3361, 3567}},
-    // Altina (arts, mecha): Mind 2, EP 1, Cast 1, Defense 2, Shield 2, Action 1, HP 1, Earth Pulse R
-    {22, {3610, 3607, 3512, 3310, 3364, 3507, 3361, 3320}},
-    // Crow (CP, physical): Attack 2, Hit 1, Action 2, Impede 1, Defense 1, Evade 1, HP 1, Impassion R
-    {23, {3411, 3559, 3508, 3510, 3309, 3458, 3361, 3422}},
+    // Alisa (r0820) + Fire Bolt, Mind 1, Hit 1, Action 1
+    {1, 4, {3401, 3305, 3562, 3557, 3400, 3609, 3559, 3507}},
+    // Elliot (r0040) + Tear, Mind 1, EP Cut 1, EP 1
+    {2, 4, {3450, 3360, 3550, 3363, 3355, 3609, 3557, 3607}},
+    // Laura (m1010) + Defense 1, Action 1, HP 1, Hit 1
+    {3, 4, {3406, 3415, 3363, 3410, 3309, 3507, 3361, 3559}},
+    // Machias (t1580) + Attack 1, Action 1, Earth Pulse, Mind 1
+    {4, 4, {3607, 3559, 3309, 3314, 3410, 3507, 3305, 3609}},
+    // Emma (m1010) + Heatwave, Teara, EP 1, Cast 1
+    {5, 4, {3402, 3456, 3609, 3557, 3401, 3356, 3607, 3512}},
+    // Jusis (r0205) + Hit 1, Attack 1, Tear, Action 1
+    {6, 4, {3551, 3452, 3461, 3610, 3559, 3410, 3355, 3507}},
+    // Fie (r0040) + Move 1, Hit 1, Action 1, Impede 1
+    {7, 4, {3455, 3500, 3458, 3410, 3460, 3559, 3507, 3510}},
+    // Gaius (t4501) + Attack 1, HP 1, Defense 1, Hit 1
+    {8, 4, {3451, 3457, 3465, 3507, 3410, 3361, 3309, 3559}},
+    // Millium (r0820) + Mind 1, Attack 1, EP 1, Defense 1
+    {9, 4, {3306, 3407, 3363, 3460, 3609, 3410, 3607, 3309}},
+    // Sara (t4040) + Evade 1, Hit 1, Move 1, Action 1
+    {11, 4, {3409, 3515, 3411, 3310, 3458, 3559, 3460, 3507}},
+    // Angelica (m3500) + Hit 1, Defense 2, Shining, HP 1
+    {12, 4, {3574, 3428, 3509, 3412, 3559, 3310, 3555, 3361}},
+    // Towa (m3500) + Defense 1, EP Cut 1
+    {13, 6, {3603, 3305, 3308, 3456, 3354, 3304, 3309, 3557}},
+    // Sharon (t4040) + EP 1, Hit 1, Action 1, Defense 1
+    {14, 4, {3501, 3356, 3511, 3609, 3607, 3559, 3507, 3309}},
+    // Claire (t4040) + Tear, Attack 1, EP Cut 1, Action 1
+    {15, 4, {3351, 3605, 3368, 3559, 3355, 3410, 3557, 3507}},
+    // Toval (t4000) + Hit 1, Attack 1, Evade 1, Defense 1
+    {16, 4, {3604, 3504, 3451, 3550, 3559, 3410, 3458, 3309}},
+    // Elise (t4000) + Tear, Attack 1, Action 1, Hit 1, HP 1, Defense 1
+    {17, 2, {3600, 3358, 3355, 3410, 3507, 3559, 3361, 3309}},
+    // Alfin (m3500) + Mind 1, EP 1
+    {18, 6, {3556, 3554, 3405, 3555, 3406, 3558, 3609, 3607}},
+    // Lloyd (m5000) + Defense 1, Hit 1
+    {20, 6, {3332, 3572, 3330, 3383, 3429, 3308, 3309, 3559}},
+    // Rixia (m5000) + Mind 1, Action 1
+    {21, 6, {3480, 3433, 3625, 3359, 3475, 3570, 3609, 3507}},
+    // Clotilde (arts): Cast 1, EP Cut 1, Mind 2, Action 1, Shield 2, Fortuna R, HP 1, EP 2
+    {19, 0, {3512, 3557, 3610, 3507, 3364, 3567, 3361, 3608}},
+    // Altina (arts, mecha): Cast 1, Mind 2, Action 1, EP 1, Defense 2, Shield 2, HP 1, Earth Pulse R
+    {22, 0, {3512, 3610, 3507, 3607, 3310, 3364, 3361, 3320}},
+    // Crow (CP, physical): Action 2, Attack 2, Hit 1, Impassion R, HP 1, Defense 1, Impede 1, Evade 1
+    {23, 0, {3508, 3411, 3559, 3422, 3361, 3309, 3510, 3458}},
     // McBurn: Mars Gem, Hellfire, Attack 3, Suzaku, HP 2, Shield 3, Action 2, Volcanic Rain R
-    {27, {3437, 3433, 3412, 3436, 3362, 3365, 3508, 3419}},
+    {27, 0, {3437, 3433, 3412, 3436, 3362, 3365, 3508, 3419}},
     // Duvalie (swift knight): Attack 2, Action 2, Evade 2, Hit 1, Impede 1, Defense 2, Heatwave R,
     // Chrono Drive R
-    {29, {3411, 3508, 3459, 3559, 3510, 3310, 3417, 3520}},
+    {29, 0, {3411, 3508, 3459, 3559, 3510, 3310, 3417, 3520}},
 };
 
 // Element of a quartz (t_orb restriction code: 1 earth, 2 water, 3 fire, 4 wind, 5 time,

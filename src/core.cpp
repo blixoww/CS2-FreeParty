@@ -86,9 +86,10 @@ void WriteMine() {
       game::GiveWeaponIfNone(id, kit.weapon);
       if (c) game::GiveCraftsIfNone(id, c->crafts, 8);
       for (const auto& b : kStarterQuartz)
-        if (b.id == id) game::GiveQuartzIfNone(id, b.quartz, 8);
+        if (b.id == id) game::GiveQuartzIfNone(id, b.quartz, 8, b.story);
     }
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
+    game::RebuildArts(id);  // arts of quartz put in by the mod (or by an earlier version)
     // Characters the game never makes playable: brought up to Rean when below his level.
     // Decided from the loaded save itself (an older save puts them back at their low level).
     if (g_cfg.copyReanStats && c && (c->group == kGroupExperimental || c->group == kGroupEnemy))
