@@ -457,6 +457,9 @@ int EnsurePartyData(uint16_t id, uint16_t donor) {
   auto add = [&](int r) { changed += r > 0; missing += r < 0; };
   add(CloneRecords(0x108360, 0x20, 0x16, donor, id, "orbment slots", none));
   add(CloneRecords(0x108330, 0x20, 0x10, donor, id, "link abilities", none));
+  add(CloneRecords(0x108328, 0x20, 0x14, donor, id, "orbment base",
+                   [](uint8_t* rec, const uint8_t*, uint32_t) { memset(rec + 4, 0, 0x10); }));
+  add(CloneRecords(0x108328, 0x28, 0x14, donor, id, "orbment lines", none));
   // Character data: the order at +2 must stay unique (the game also looks characters up by it).
   add(CloneRecords(0x108314, 0x20, 0x18, donor, id, "character data",
                    [](uint8_t* rec, const uint8_t* all, uint32_t n) {
@@ -570,6 +573,59 @@ int EnsureModelFixes() {
     }
   }
   return changed;
+}
+
+bool CopySlotLevelsIfNone(uint16_t id) {
+  constexpr uint32_t kSlotLevels = 0x183F84;
+  if (!Ready() || id == 0 || id >= kMaxCharId) return false;
+  auto* levels = reinterpret_cast<uint16_t*>(Obj() + kSlotLevels);
+  for (int k = 0; k < 9; ++k)
+    if (levels[id * 9 + k]) return false;
+  bool any = false;
+  for (int k = 0; k < 9; ++k) any |= levels[k] != 0;
+  if (!any) return false;
+  memcpy(levels + id * 9, levels, 9 * sizeof(uint16_t));
+  Log("orbment slot levels of char %u copied from Rean", id);
+  return true;
+}
+
+int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n) {
+  if (!Ready() || id >= kMaxCharId || !quartz) return 0;
+  auto* orb = reinterpret_cast<uint16_t*>(Obj() + kOffOrb + id * kOrbStride);
+  for (int s = 1; s <= 8; ++s)
+    if (orb[s] != kEmptySlot) return 0;
+  // Element restriction of each slot (0 = any).
+  uint16_t restrict[9] = {};
+  auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108328);
+  if (table && Readable(table + 0x20, 8)) {
+    const uint32_t nb = *reinterpret_cast<uint32_t*>(table + 0x20) & 0x7FFFFFFF;
+    const uint8_t* recs = *reinterpret_cast<uint8_t**>(table + 0x24);
+    if (nb && nb < 1024 && Readable(recs, nb * 0x14))
+      for (uint32_t i = 0; i < nb; ++i)
+        if (*reinterpret_cast<const uint16_t*>(recs + i * 0x14) == id) {
+          memcpy(restrict + 1, recs + i * 0x14 + 4, 8 * sizeof(uint16_t));
+          break;
+        }
+  }
+  const auto* levels = reinterpret_cast<const uint16_t*>(Obj() + 0x183F84);
+  bool used[8] = {};
+  int placed = 0;
+  // Restricted slots first, with a quartz of their element; then the free ones, in order.
+  for (int pass = 0; pass < 2; ++pass)
+    for (int s = 1; s <= 8; ++s) {
+      if (orb[s] != kEmptySlot || (pass == 0) != (restrict[s] != 0)) continue;
+      if (!levels[id * 9 + s]) continue;  // slot still locked
+      for (size_t q = 0; q < n && q < 8; ++q) {
+        if (used[q] || !quartz[q]) continue;
+        if (restrict[s] && QuartzElement(quartz[q]) != restrict[s]) continue;
+        orb[s] = quartz[q];
+        used[q] = true;
+        ++placed;
+        break;
+      }
+    }
+  Log("starter quartz for char %u: %d placed", id, placed);
+  return placed;
 }
 
 bool GiveWeaponIfNone(uint16_t id, uint16_t weapon) {

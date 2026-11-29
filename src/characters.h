@@ -135,6 +135,37 @@ inline constexpr ModelFix kModelFixes[] = {
     {29, "C_NPC073_C00", "C_NPC073"},  // Duvalie: her armour, as in battle (her clips are for it)
 };
 
+// Starter quartz for the characters the game does not make playable at this point: given only
+// to an orbment with no quartz at all, each one in a slot whose element restriction allows it.
+// Mostly tier 2; McBurn, Ouroboros' strongest Enforcer, gets rarer ones.
+struct QuartzBuild {
+  uint16_t id;
+  uint16_t quartz[8];
+};
+inline constexpr QuartzBuild kStarterQuartz[] = {
+    // Clotilde (arts): Mind 2, EP 2, Cast 1, EP Cut 1, Shield 2, Action 1, HP 1, Fortuna R
+    {19, {3610, 3608, 3512, 3557, 3364, 3507, 3361, 3567}},
+    // Lloyd (defender): Attack 2, Defense 2, HP 2, Shield 1, Hit 1, Impede 1, Action 1, Crest R
+    {20, {3411, 3310, 3362, 3363, 3559, 3510, 3507, 3321}},
+    // Rixia (speed): Attack 2, Action 2, Evade 2, Hit 1, Blind, Move 2, Defense 1, Chrono Drive R
+    {21, {3411, 3508, 3459, 3559, 3463, 3461, 3309, 3520}},
+    // Altina (arts, mecha): Mind 2, EP 1, Cast 1, Defense 2, Shield 2, Action 1, HP 1, Earth Pulse R
+    {22, {3610, 3607, 3512, 3310, 3364, 3507, 3361, 3320}},
+    // Crow (CP, physical): Attack 2, Hit 1, Action 2, Impede 1, Defense 1, Evade 1, HP 1, Impassion R
+    {23, {3411, 3559, 3508, 3510, 3309, 3458, 3361, 3422}},
+    // McBurn: Mars Gem, Hellfire, Attack 3, Suzaku, HP 2, Shield 3, Action 2, Volcanic Rain R
+    {27, {3437, 3433, 3412, 3436, 3362, 3365, 3508, 3419}},
+    // Duvalie (swift knight): Attack 2, Action 2, Evade 2, Hit 1, Impede 1, Defense 2, Heatwave R,
+    // Chrono Drive R
+    {29, {3411, 3508, 3459, 3559, 3510, 3310, 3417, 3520}},
+};
+
+// Element of a quartz (t_orb restriction code: 1 earth, 2 water, 3 fire, 4 wind, 5 time,
+// 6 space, 7 mirage), from its id range; 0 = unknown.
+inline int QuartzElement(uint16_t q) {
+  return q >= 3300 && q < 3650 ? 1 + (q - 3300) / 50 : 0;
+}
+
 inline const CharInfo* FindChar(uint16_t id) {
   for (const auto& c : kChars)
     if (c.id == id) return &c;
