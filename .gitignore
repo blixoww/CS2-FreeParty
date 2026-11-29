@@ -6,3 +6,7 @@ dist/
 assets/custom.ico
 # Procedure locale de build / tag / release : jamais versionnee
 PROCEDURE-VERSION.md
+# Compilation locale par branche (main / dev)
+build-main.bat
+build-dev.bat
+.build/
