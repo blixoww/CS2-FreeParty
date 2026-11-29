@@ -118,6 +118,12 @@ bool Redirect(const Script& live, const char* name, const Bytes& code) {
 
 const Bytes kPlay0 = {0x33, 0x03, 0xFE, 0xFF, 0x36, 0x00, 0x30, 0x00};  // play animation "0"
 const Bytes kPlay2 = {0x33, 0x03, 0xFE, 0xFF, 0x36, 0x00, 0x32, 0x00};  // play animation "2"
+// "22 FE FF <clip>": the clip itself. Clotilde's attack plays FIELD_ATTACK (field package);
+// Altina and Crow have no such clip, but their battle package (loaded by Ani_BT1_Load) has
+// BTL_ATTACK. Without a clip, the animation they had kept playing: running in place when the
+// attack started during a sprint.
+const Bytes kFieldClip = {0x22, 0xFE, 0xFF, 'F', 'I', 'E', 'L', 'D', '_', 'A', 'T', 'T', 'A', 'C', 'K', 0x00};
+const Bytes kBattleClip = {0x22, 0xFE, 0xFF, 'B', 'T', 'L', '_', 'A', 'T', 'T', 'A', 'C', 'K', 0x00};
 const Bytes kVoiceClotilde = {0x4A, 0x71, 0x4B, 0x71};
 const Bytes kVoiceAltina = {0x33, 0x75, 0x34, 0x75};
 
@@ -186,6 +192,7 @@ bool PatchAltina(const Script& live) {
   Replace(&attack, kPlay0, seq);
   if (attack.empty() || attack.back() != 0x01) return false;
   Replace(&attack, kVoiceClotilde, kVoiceAltina);
+  Replace(&attack, kFieldClip, kBattleClip);  // her own attack gesture (see kBattleClip)
 
   Bytes load = {0x27, 0x0A, 0xFE, 0xFF, 0x82};  // load effect into slot 130 (first: instant)
   Bytes eff = Str("battle/atk044.eff");
@@ -222,10 +229,8 @@ bool PatchCrow(const Script& live) {
   // The clip itself is played by "22 FE FF <clip name>": Clotilde's FIELD_ATTACK does not
   // exist for Crow, his battle clip BTL_ATTACK (BT1 pack, loaded by Ani_BT1_Load) does.
   Bytes voice(battle.begin() + v + 4, battle.begin() + v + 8);
-  const Bytes fieldClip = {0x22, 0xFE, 0xFF, 'F', 'I', 'E', 'L', 'D', '_', 'A', 'T', 'T', 'A', 'C', 'K', 0x00};
-  const Bytes battleClip = {0x22, 0xFE, 0xFF, 'B', 'T', 'L', '_', 'A', 'T', 'T', 'A', 'C', 'K', 0x00};
-  if (Find(attack, fieldClip) == std::string::npos) return false;
-  Replace(&attack, fieldClip, battleClip);
+  if (Find(attack, kFieldClip) == std::string::npos) return false;
+  Replace(&attack, kFieldClip, kBattleClip);
   Replace(&attack, kVoiceClotilde, voice);
 
   // Battle-only block of his Init: from the weapon attach (or the pack load) to useitem.eff.
