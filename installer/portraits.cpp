@@ -323,19 +323,45 @@ void PasteCenter(Img* dst, const Img& src, int x0, int y0, int x1, int y1) {
 // A face as the game's face sheets have it (Crow's as the reference): head about headPx tall,
 // hair at the top of the box, cut from the full-size status art. Reverie's small face icons,
 // used before, were framed too tight (the head too big in the field's party display) and soft.
-// The measures are for the status art brought to 1024 x 1024 (head about 140 px tall there).
-Img FaceFrom(const Img& st, int bw, int bh, double headPx) {
+// The measures are for the status art brought to 1024 x 1024 (head about 140 px tall there);
+// zoom and skip (px of that scale cut above the head: Duvalie's plumes) adjust per character.
+// A light unsharp mask gives back the crispness of the game's own small faces.
+Img Sharpen(const Img& src, float amount) {
+  Img out = src;
+  for (int y = 1; y + 1 < src.h; ++y)
+    for (int x = 1; x + 1 < src.w; ++x) {
+      const uint8_t* c = src.at(x, y);
+      if (c[3] == 0) continue;
+      uint8_t* o = out.at(x, y);
+      for (int ch = 0; ch < 3; ++ch) {
+        float blur = 0.0f, wsum = 0.0f;
+        for (int dy = -1; dy <= 1; ++dy)
+          for (int dx = -1; dx <= 1; ++dx) {
+            const uint8_t* n = src.at(x + dx, y + dy);
+            const float w = static_cast<float>((dx ? 1 : 2) * (dy ? 1 : 2)) * (n[3] / 255.0f);
+            blur += n[ch] * w;
+            wsum += w;
+          }
+        if (wsum <= 0.0f) continue;
+        const float v = c[ch] + amount * (c[ch] - blur / wsum);
+        o[ch] = static_cast<uint8_t>(std::min(255.0f, std::max(0.0f, v + 0.5f)));
+      }
+    }
+  return out;
+}
+
+Img FaceFrom(const Img& st, int bw, int bh, double headPx, double zoom, int skip) {
   int x0, y0, x1, y1;
   if (!AlphaBox(st, 32, &x0, &y0, &x1, &y1)) return Img(bw, bh);
-  const double kx = st.w / 1024.0, ky = st.h / 1024.0, s = headPx / 140.0;
+  const double kx = st.w / 1024.0, ky = st.h / 1024.0, s = headPx * zoom / 140.0;
   int bx0 = st.w, bx1 = -1;  // head's centre: the band 40 to 80 px under the top
   for (int y = y0 + static_cast<int>(40 * ky); y < std::min(st.h, y0 + static_cast<int>(80 * ky)); ++y)
     for (int x = 0; x < st.w; ++x)
       if (st.at(x, y)[3] > 32) { bx0 = std::min(bx0, x); bx1 = std::max(bx1, x); }
   const int hx = bx1 >= 0 ? (bx0 + bx1 + 1) / 2 : (x0 + x1) / 2;
   const int cw = static_cast<int>(bw / s * kx + 0.5), ch = static_cast<int>(bh / s * ky + 0.5);
-  const int cy = y0 - static_cast<int>(0.03 * ch);
-  return Resize(Crop(st, hx - cw / 2, cy, hx - cw / 2 + cw, cy + ch), bw, bh);
+  const int cy = y0 + static_cast<int>(skip * ky) - static_cast<int>(0.03 * ch);
+  return Sharpen(Resize(Crop(st, hx - cw / 2, cy, hx - cw / 2 + cw, cy + ch), bw, bh), 0.8f);
 }
 
 // src covering the box on a dark background, cut to an ellipse or a rounded rectangle.
@@ -798,8 +824,10 @@ struct Char {
   const char* model;    // CS2 battle model number
   const char* reverie;  // Reverie character number
   const wchar_t* name;
+  double faceZoom;  // small faces of the I_CHR_F sheet (FaceFrom)
+  int faceSkip;
 };
-const Char kChars[] = {{27, "071", "034", L"McBurn"}, {29, "073", "035", L"Duvalie"}};
+const Char kChars[] = {{27, "071", "034", L"McBurn", 1.0, 0}, {29, "073", "035", L"Duvalie", 1.22, 34}};
 const char kCrowId[] = "023", kCrowModel[] = "018";
 
 }  // namespace
@@ -867,8 +895,8 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
     PasteCenter(&sheet, small, 193, 129, 223, 159);
     const uint8_t gold1[3] = {245, 232, 190}, gold2[3] = {190, 160, 100}, brown[3] = {40, 35, 30};
     PasteCenter(&sheet, RotateCW(TextImage(name, 22, gold1, gold2, brown, false, 2)), 228, 132, 254, 254);
-    Over(&sheet, FaceFrom(st, 107, 92, 70), 2, 163);
-    Over(&sheet, FaceFrom(st, 70, 68, 45), 136, 174);
+    Over(&sheet, FaceFrom(st, 107, 92, 70, c.faceZoom, c.faceSkip), 2, 163);
+    Over(&sheet, FaceFrom(st, 70, 68, 45, c.faceZoom, c.faceSkip), 136, 174);
     img["CHR_F"] = sheet;
 
     img["BTLFN"] = btlfc;

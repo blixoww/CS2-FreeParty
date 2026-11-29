@@ -129,7 +129,9 @@ paquets de Crow comme modèles.
   `I_CHR_BU` : 1024 × 1024 ; `I_CHR_F` : 256 × 256, une planche de visages à plusieurs tailles.
   Ses deux visages utilisés hors des menus (l'affichage du groupe sur le terrain, entre autres)
   sont taillés dans le grand portrait, la tête à la taille de celle de Crow : les petites icônes
-  de Reverie, cadrées trop serré, donnaient une tête trop grande et un peu floue.
+  de Reverie, cadrées trop serré, donnaient une tête trop grande et un peu floue. Duvalie est
+  un peu plus zoomée (casque et plumes prennent de la place), et les visages sont légèrement
+  renforcés en netteté.
 - **Pack de données** `CS2FreeParty.pak` (`installer/pack.h`) : fichiers compressés en LZMS
   (API de compression de Windows, `cabinet.dll` chargée à l'exécution, pour que l'installateur
   démarre encore sous Windows 7), chacun avec son chemin dans le jeu. Fabriqué une fois par

@@ -124,7 +124,8 @@ templates.
 - **Texture** (`.phyre`): a header then raw pixels, bottom-up. `I_CHR` and `I_CHR_BU`: 1024 x
   1024; `I_CHR_F`: 256 x 256, a sheet of faces at several sizes. Its two faces used outside the
   menus (the field's party display among others) are cut from the large status art, the head
-  the size of Crow's: Reverie's small face icons, framed too tight, gave a head too big and soft.
+  the size of Crow's (Duvalie zoomed in a little, her helmet and plumes taking room), then lightly
+  sharpened: Reverie's small face icons, framed too tight, gave a head too big and soft.
 - **Data pack** `CS2FreeParty.pak` (`installer/pack.h`): LZMS-compressed files (Windows'
   Compression API, `cabinet.dll` loaded at run time, so the installer still starts on Windows
   7), each with its path in the game. Built once by
