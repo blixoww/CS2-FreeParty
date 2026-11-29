@@ -2,6 +2,8 @@
 
 #include <windows.h>
 
+#include <psapi.h>
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -10,6 +12,14 @@
 
 #include "game.h"
 #include "log.h"
+
+namespace {
+unsigned GameMemoryMB() {
+  PROCESS_MEMORY_COUNTERS pmc = {sizeof(pmc)};
+  K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
+  return static_cast<unsigned>(pmc.PagefileUsage >> 20);
+}
+}  // namespace
 
 namespace anipatch {
 namespace {
@@ -294,7 +304,8 @@ void PrepareMecha(void* altina) {
     return;
   }
   bool ok = game::RunActorAni(mecha, "Ani_BT1_Load", 3);
-  Log("mecha: animation script ready, battle pack %s", ok ? "loaded" : "failed");
+  Log("mecha: animation script ready, battle pack %s (game memory %u MB)", ok ? "loaded" : "failed",
+      GameMemoryMB());
   g_mechaDone = mecha;
 }
 }  // namespace
@@ -408,11 +419,20 @@ void TickMecha(void* altina) {
   }
 }
 
+// "Lost" only when an unpatched copy of the character's own script is actually seen (a new
+// actor at the same address). Slot 0 is empty whenever the character is idle (after an
+// attack, for instance): that is no proof of anything, and treating it as lost reloaded the
+// battle pack, the effects and the mecha every few seconds (frame drops).
 bool FieldAttackReady(void* actor, uint16_t id) {
   if (id != 19 && id != 22 && id != 23) return true;
   const uint8_t* base = *reinterpret_cast<const uint8_t**>(static_cast<uint8_t*>(actor) + 0x4B8 + 0x64);
+  if (!base || IsBadReadPtr(base, 0x40)) base = static_cast<const uint8_t*>(HolderScript(actor));
+  if (!base || IsBadReadPtr(base, 0x40)) return true;  // nothing to look at: unknown, not lost
+  const char* expected = id == 19 ? "npc016" : id == 22 ? "npc070" : "npc018";
   Script live;
-  return base && !IsBadReadPtr(base, 0x40) && ParseHeader(base, &live) && AlreadyPatched(live);
+  if (!ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), expected) != 0)
+    return true;  // not the character's script: unknown, not lost
+  return AlreadyPatched(live);
 }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
@@ -436,7 +456,8 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
   }
   // Slot 3: not interrupted by walking / switching / attacking animations (slot 0).
   bool loaded = game::RunActorAni(actor, "Ani_BT1_Load", 3);
-  Log("field attack: battle pack and effects for char %u %s", id, loaded ? "loaded" : "failed");
+  Log("field attack: battle pack and effects for char %u %s (game memory %u MB)", id,
+      loaded ? "loaded" : "failed", GameMemoryMB());
   return loaded;
 }
 
