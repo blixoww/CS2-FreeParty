@@ -20,8 +20,8 @@ struct CharInfo {
                        // character has none (Class VII already has theirs in the data)
   uint8_t range, area;  // battle attack range / area (stat words 16/17), set if still 0
   bool battleAnimsOnField;  // no field animation pack (HS1): load the battle one when leading
-  // Battle status record to use (t_status / t_mons name) when the game has none for this id:
-  // the mod adds "id -> record" to the game's table. nullptr = the game already has one.
+  // Animation script ("npc071") for a battle status record the game does not have: the mod
+  // makes a member record "npc071p" from the data donor's. nullptr = the game has one.
   const char* battleStatus = nullptr;
   // Character whose party data (orbment slots, character data, link abilities) is copied for
   // this one when the game has none. 0xFFFF = the game already has them.
@@ -57,8 +57,8 @@ inline constexpr CharInfo kChars[] = {
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
     // dev: no weapon, master quartz, crafts nor party data in the game; their boss record for now.
-    {27, L"McBurn", 2401, 3224, kGroupEnemy, {660, 661, 676}, 2, 1, false, "npc071", 23},   // Vermillion; data as Crow
-    {29, L"Duvalie", 2400, 3225, kGroupEnemy, {680, 681, 682, 683, 684, 696}, 2, 1, false, "npc073", 3},   // Murakumo; data as Laura
+    {27, L"McBurn", 2401, 3224, kGroupEnemy, {660, 661, 676}, 2, 1, true, "npc071", 23},   // Vermillion; data as Crow
+    {29, L"Duvalie", 2400, 3225, kGroupEnemy, {680, 681, 682, 683, 684, 696}, 2, 1, true, "npc073", 3},   // Murakumo; data as Laura
 };
 
 // Crafts the game only has as enemy actions (alnpcNNN.dat): made into party crafts in memory,

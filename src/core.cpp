@@ -151,7 +151,7 @@ void Tick() {
     if (static_cast<LONG>(GetTickCount() - s_nextStatus) >= 0) {
       s_nextStatus = GetTickCount() + 2000;
       for (const auto& c : kChars) {
-        if (c.battleStatus) game::EnsureBattleStatus(c.id, c.battleStatus);
+        if (c.battleStatus && c.dataDonor != 0xFFFF) game::EnsureBattleStatus(c.id, c.dataDonor, c.battleStatus);
         if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
       }
       game::EnsureEnemyCrafts();
@@ -315,7 +315,7 @@ void Tick() {
       if (state == 0x66 && s_lastState != 0x66) {
         auto* field = static_cast<uint8_t*>(game::FieldObject());
         auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
-        if (id == 22 || id == 23) {
+        if (id == 22 || id == 23 || id == 27 || id == 29) {
           s_pendingTarget = target;
           s_pendingObject = true;
           s_pendingBy = id;
@@ -442,6 +442,24 @@ LONG CALLBACK CrashLogger(EXCEPTION_POINTERS* ep) {
     Log("EXCEPTION 0x%08lX at %p (mod party active=%d, party=%ls)", code,
         ep->ExceptionRecord->ExceptionAddress, g_snap.mineActive ? 1 : 0,
         IdsToString(g_lastSeen).c_str());
+    const CONTEXT* c = ep->ContextRecord;
+    Log("  eax=%08lX ebx=%08lX ecx=%08lX edx=%08lX esi=%08lX edi=%08lX ebp=%08lX esp=%08lX",
+        c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi, c->Ebp, c->Esp);
+    // Return addresses on the stack (callers), for locating the crash.
+    const auto* sp = reinterpret_cast<const uint32_t*>(c->Esp);
+    char line[256];
+    int len = 0, shown = 0;
+    for (int i = 0; i < 64 && shown < 10; ++i) {
+      uint32_t v = 0;
+      SIZE_T got = 0;
+      if (!ReadProcessMemory(GetCurrentProcess(), sp + i, &v, 4, &got)) break;
+      if (v >= 0x401000 && v < 0x900000) {
+        len += wsprintfA(line + len, " %08lX", static_cast<unsigned long>(v));
+        ++shown;
+      }
+    }
+    line[len] = 0;
+    Log("  stack:%s", line);
   }
   return EXCEPTION_CONTINUE_SEARCH;  // never swallow: the game's own crash reporter runs
 }

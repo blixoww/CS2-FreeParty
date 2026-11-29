@@ -349,43 +349,64 @@ const char* GameString(uint32_t tagged) {
 }
 }  // namespace
 
-int EnsureBattleStatus(uint16_t id, const char* key) {
+int EnsureBattleStatus(uint16_t id, uint16_t donor, const char* script) {
   constexpr size_t kStatusRec = 0xE4, kPair = 8;
   auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108318);
   if (!table || !Readable(table + 0x20, 0x28)) return -1;
   auto* pairCount = reinterpret_cast<uint32_t*>(table + 0x40);
   auto** pairs = reinterpret_cast<uint8_t**>(table + 0x44);
   const uint32_t np = *pairCount & 0x7FFFFFFF;
-  if (np > 256 || (np && (!*pairs || !Readable(*pairs, np * kPair)))) return -1;
-  for (uint32_t i = 0; i < np; ++i)
-    if (*reinterpret_cast<const uint16_t*>(*pairs + i * kPair) == id) return 0;
-
-  // The record must exist (t_mons or t_status), otherwise the entry would lead nowhere.
-  const uint32_t nr = *reinterpret_cast<uint32_t*>(table + 0x20) & 0x7FFFFFFF;
-  const uint8_t* recs = *reinterpret_cast<uint8_t**>(table + 0x24);
-  if (!nr || nr > 4096 || !Readable(recs, nr * kStatusRec)) return -1;
-  bool found = false;
-  for (uint32_t i = 0; i < nr && !found; ++i) {
-    const uint32_t name = *reinterpret_cast<const uint32_t*>(recs + i * kStatusRec);
-    const char* s = GameString(name);
-    found = name && Readable(s, 1) && strcmp(s, key) == 0;
+  if (!np || np > 256 || !Readable(*pairs, np * kPair)) return -1;
+  const char* donorKey = nullptr;
+  for (uint32_t i = 0; i < np; ++i) {
+    const uint8_t* pr = *pairs + i * kPair;
+    const uint16_t pid = *reinterpret_cast<const uint16_t*>(pr);
+    if (pid == id) return 0;
+    if (pid == donor) donorKey = GameString(*reinterpret_cast<const uint32_t*>(pr + 4));
   }
-  if (!found) {
-    Log("battle status: no record '%s' for char %u", key, id);
+  auto* count = reinterpret_cast<uint32_t*>(table + 0x20);
+  auto** recs = reinterpret_cast<uint8_t**>(table + 0x24);
+  const uint32_t nr = *count & 0x7FFFFFFF;
+  if (!donorKey || !Readable(donorKey, 1) || !nr || nr > 4096 || !Readable(*recs, nr * kStatusRec)) return -1;
+  const uint8_t* source = nullptr;
+  for (uint32_t i = 0; i < nr && !source; ++i) {
+    const uint32_t name = *reinterpret_cast<const uint32_t*>(*recs + i * kStatusRec);
+    const char* s = GameString(name);
+    if (name && Readable(s, 1) && strcmp(s, donorKey) == 0) source = *recs + i * kStatusRec;
+  }
+  if (!source) {
+    Log("battle status: no record '%s' (char %u) to copy for char %u", donorKey, donor, id);
     return -1;
   }
-
-  const uint32_t tagged = ForeignString(key);
-  if (!tagged) return -1;
-  // New array (never freed; the high bit of the count tells the game it does not own it).
-  auto* grown = static_cast<uint8_t*>(VirtualAlloc(nullptr, (np + 1) * kPair, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-  if (!grown) return -1;
-  if (np) memcpy(grown, *pairs, np * kPair);
-  *reinterpret_cast<uint16_t*>(grown + np * kPair) = id;
-  *reinterpret_cast<uint32_t*>(grown + np * kPair + 4) = tagged;
-  *pairs = grown;
+  // A member record ("npc071p", side 1 = ally), as the donor's, with this character's model
+  // and animation script. Their boss record ("npc071", side 2) made the battle create them as
+  // an enemy without an actor in an ally slot (crash at 0x447E8C).
+  char key[32], model[32];
+  wsprintfA(key, "%sp", script);
+  wsprintfA(model, "C_%s", script);
+  for (char* c = model; *c; ++c) *c = static_cast<char>(toupper(static_cast<unsigned char>(*c)));
+  const uint32_t tKey = ForeignString(key), tModel = ForeignString(model), tScript = ForeignString(script);
+  auto* grownRecs = static_cast<uint8_t*>(
+      VirtualAlloc(nullptr, (nr + 1) * kStatusRec, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  auto* grownPairs = static_cast<uint8_t*>(
+      VirtualAlloc(nullptr, (np + 1) * kPair, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+  if (!tKey || !tModel || !tScript || !grownRecs || !grownPairs) return -1;
+  memcpy(grownRecs, *recs, nr * kStatusRec);
+  uint8_t* r = grownRecs + nr * kStatusRec;
+  memcpy(r, source, kStatusRec);
+  *reinterpret_cast<uint32_t*>(r + 0) = tKey;
+  *reinterpret_cast<uint32_t*>(r + 4) = tModel;
+  *reinterpret_cast<uint32_t*>(r + 8) = tScript;
+  memcpy(grownPairs, *pairs, np * kPair);
+  *reinterpret_cast<uint16_t*>(grownPairs + np * kPair) = id;
+  *reinterpret_cast<uint32_t*>(grownPairs + np * kPair + 4) = tKey;
+  // Records first: the pair must never point to a record that is not there yet.
+  *recs = grownRecs;
+  *count = (nr + 1) | 0x80000000;
+  *pairs = grownPairs;
   *pairCount = (np + 1) | 0x80000000;
-  Log("battle status: char %u -> record '%s' (%u entries)", id, key, np + 1);
+  Log("battle status: member record '%s' (%s, %s) for char %u, copied from '%s'", key, model, script, id,
+      donorKey);
   return 1;
 }
 

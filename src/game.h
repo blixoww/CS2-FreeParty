@@ -116,10 +116,11 @@ float EnsureFieldAttackReach(uint16_t id);
 
 // Battle status lookup by character (0x51C700): [game+0x108318] +0x40 count / +0x44 array of
 // {u16 id, name} pairs, the name being a status record (t_status "status_p" or t_mons
-// "status", +0x20 count / +0x24 array of 0xE4 bytes). Adds `id -> key` if `id` has no entry
-// and a record named `key` exists. Returns 1 if added, 0 if already there, -1 if not possible.
+// "status", +0x20 count / +0x24 array of 0xE4 bytes: +0 name, +4 model, +8 animation script).
+// Gives `id` a member record "<script>p" copied from `donor`'s, with model "C_<SCRIPT>" and
+// animation script `script`. Returns 1 if added, 0 if already there, -1 if not possible.
 // Main thread only.
-int EnsureBattleStatus(uint16_t id, const char* key);
+int EnsureBattleStatus(uint16_t id, uint16_t donor, const char* script);
 
 // Party data the game only has for ids 0-23, copied from `donor` for `id` when missing:
 //  - orbment slots, t_slot "SlotEp": [game+0x108360] +0x20/+0x24, 0x16 bytes, (u16 id, u16

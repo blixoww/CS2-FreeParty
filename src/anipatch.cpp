@@ -221,11 +221,16 @@ bool PatchAltina(const Script& live) {
 // Clotilde's with his battle attack animation and voices. Ani_BT1_Load = the battle-only
 // block of his Init (weapon C_EQU528, BT1 pack, effect 129); his attack effect (slot 130) is
 // already loaded on the field.
-bool PatchCrow(const Script& live) {
+// Characters with no field attack but a battle attack and an unused AniBtl_AttackTest slot
+// (Crow, and McBurn / Duvalie on the dev branch): Clotilde's field attack with their battle
+// clip and voice, and the battle part of their Init as Ani_BT1_Load.
+bool PatchBattleAttack(const Script& live, const char* script) {
   Bytes disk, crowDisk;
   Script s, crow;
+  char path[64];
+  wsprintfA(path, "data\\scripts\\ani\\dat_us\\%s.dat", script);
   if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc016.dat", &disk, &s) ||
-      !LoadDiskScript("data\\scripts\\ani\\dat_us\\npc018.dat", &crowDisk, &crow))
+      !LoadDiskScript(path, &crowDisk, &crow))
     return false;
   Bytes attack = Body(s, "AniFieldAttack");
   Bytes battle = Body(crow, "AniBtlAttack");
@@ -243,14 +248,23 @@ bool PatchCrow(const Script& live) {
   Replace(&attack, kFieldClip, kBattleClip);
   Replace(&attack, kVoiceClotilde, voice);
 
-  // Battle-only block of his Init: from the weapon attach (or the pack load) to useitem.eff.
+  // Battle-only block of the Init: from the weapon attach (or the pack load) to useitem.eff
+  // (Crow), or else to the end of the pack load "24 04 FE FF <pack>\0 <byte>" (McBurn, Duvalie).
   size_t w = Find(init, {0x26, 0x00, 'C', '_', 'E', 'Q', 'U'});
   size_t k = Find(init, {0x24, 0x04, 0xFE, 0xFF});
   size_t a = std::min(w, k);
+  if (a == std::string::npos || k == std::string::npos) return false;
   Bytes tail = Str("battle/useitem.eff");
-  size_t b = Find(init, tail, a == std::string::npos ? 0 : a);
-  if (a == std::string::npos || b == std::string::npos) return false;
-  Bytes load(init.begin() + a, init.begin() + b + tail.size());
+  size_t b = Find(init, tail, a);
+  size_t end;
+  if (b != std::string::npos) {
+    end = b + tail.size();
+  } else {
+    size_t z = Find(init, {0x00}, k + 4);
+    if (z == std::string::npos || z + 2 > init.size()) return false;
+    end = z + 2;
+  }
+  Bytes load(init.begin() + a, init.begin() + end);
   load.push_back(0x01);
 
   // Rename the unused test function in the loaded script, then point it at the new code.
@@ -423,12 +437,24 @@ void TickMecha(void* altina) {
 // actor at the same address). Slot 0 is empty whenever the character is idle (after an
 // attack, for instance): that is no proof of anything, and treating it as lost reloaded the
 // battle pack, the effects and the mecha every few seconds (frame drops).
+// Animation script of each character the mod gives a field attack to.
+const char* FieldAttackScript(uint16_t id) {
+  switch (id) {
+    case 19: return "npc016";  // Clotilde
+    case 22: return "npc070";  // Altina
+    case 23: return "npc018";  // Crow
+    case 27: return "npc071";  // McBurn (dev)
+    case 29: return "npc073";  // Duvalie (dev)
+  }
+  return nullptr;
+}
+
 bool FieldAttackReady(void* actor, uint16_t id) {
-  if (id != 19 && id != 22 && id != 23) return true;
+  if (!FieldAttackScript(id)) return true;
   const uint8_t* base = *reinterpret_cast<const uint8_t**>(static_cast<uint8_t*>(actor) + 0x4B8 + 0x64);
   if (!base || IsBadReadPtr(base, 0x40)) base = static_cast<const uint8_t*>(HolderScript(actor));
   if (!base || IsBadReadPtr(base, 0x40)) return true;  // nothing to look at: unknown, not lost
-  const char* expected = id == 19 ? "npc016" : id == 22 ? "npc070" : "npc018";
+  const char* expected = FieldAttackScript(id);
   Script live;
   if (!ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), expected) != 0)
     return true;  // not the character's script: unknown, not lost
@@ -436,7 +462,7 @@ bool FieldAttackReady(void* actor, uint16_t id) {
 }
 
 bool PrepareFieldAttack(void* actor, uint16_t id) {
-  if (id != 19 && id != 22 && id != 23) return false;
+  if (!FieldAttackScript(id)) return false;
   auto* slot0 = static_cast<uint8_t*>(actor) + 0x4B8;
   const uint8_t* base = *reinterpret_cast<const uint8_t**>(slot0 + 0x64);
   if (!base || IsBadReadPtr(base, 0x40)) {
@@ -444,13 +470,13 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
     return false;
   }
   Script live;
-  const char* expected = id == 19 ? "npc016" : id == 22 ? "npc070" : "npc018";
+  const char* expected = FieldAttackScript(id);
   if (!ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), expected) != 0) {
     Log("field attack: script of char %u not recognised, left untouched", id);
     return false;
   }
   if (!AlreadyPatched(live)) {
-    bool ok = id == 19 ? PatchClotilde(live) : id == 22 ? PatchAltina(live) : PatchCrow(live);
+    bool ok = id == 19 ? PatchClotilde(live) : id == 22 ? PatchAltina(live) : PatchBattleAttack(live, expected);
     Log("field attack: script of char %u %s", id, ok ? "rewritten" : "NOT rewritten (data not found)");
     if (!ok) return false;
   }
