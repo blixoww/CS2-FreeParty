@@ -336,6 +336,14 @@ void PrepareMecha(void* altina) {
 }
 }  // namespace
 
+bool CanRideHorse(void* actor) {
+  const void* script = actor ? HolderScript(actor) : nullptr;
+  if (!script) return true;
+  Script s;
+  if (!ParseHeader(static_cast<const uint8_t*>(script), &s)) return true;
+  return FindFunction(s, "AniRideHorse") >= 0;
+}
+
 int FunctionIndex(const void* scriptBase, const char* name) {
   Script s;
   if (!scriptBase || !ParseHeader(static_cast<const uint8_t*>(scriptBase), &s)) return -1;

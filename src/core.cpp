@@ -377,7 +377,10 @@ void Tick() {
       // Interactions, not cut-scenes: chests (tbox*), items on the ground (LP_dropItem), boxes
       // (LP_mbox00_Get, LP_kbox00_Get)... all "LP_" events. Switching the controlled character
       // in the middle breaks them (chest not opening, item picked up again and again).
+      // Same for the controlled character's own actions run as events (AniClimbDown on a ladder:
+      // switching in the middle froze the game).
       const bool small = lower.rfind("lp_", 0) == 0 || lower.rfind("_lp_", 0) == 0 ||
+                         lower.rfind("ani", 0) == 0 || lower.find("climb") != std::string::npos ||
                          lower.find("tbox") != std::string::npos || lower.find("chest") != std::string::npos ||
                          lower.find("treasure") != std::string::npos || lower.find("dropitem") != std::string::npos;
       Log("event: %s%s", name.c_str(), small ? " (interaction, control kept)" : "");
@@ -395,6 +398,35 @@ void Tick() {
       }
     }
     if (ev != s_inEvent && !(!ev && s_savedLeader != 0xFFFF)) s_inEvent = ev;
+  }
+
+  // On horseback the controlled actor is the horse (id 64, 65...) and the leader is the rider.
+  // McBurn, Duvalie, Crow, Altina and Clotilde have no riding animation: after a scene or a
+  // battle the game put them back in the saddle with nothing to play (broken rider). The reins
+  // go to the first active member who can ride, as when the player switches by hand.
+  if (g_snap.inGame && !game::InBattle() && !game::EventRunning()) {
+    static DWORD s_nextHorse = 0;
+    static uint16_t s_triedFrom = 0xFFFF;
+    if (static_cast<LONG>(GetTickCount() - s_nextHorse) >= 0) {
+      s_nextHorse = GetTickCount() + 500;
+      const uint16_t mount = game::ControlledCharId(nullptr), rider = game::FieldLeader();
+      void* riderActor = rider < 48 ? game::FindFieldActor(rider) : nullptr;
+      if (mount != 0xFFFF && mount >= 48 && riderActor && !anipatch::CanRideHorse(riderActor)) {
+        if (s_triedFrom != rider) {
+          s_triedFrom = rider;
+          const game::Party party = game::ReadParty();
+          for (size_t i = 0; i < party.size() && i < 4; ++i) {
+            void* a = party[i] != rider ? game::FindFieldActor(party[i]) : nullptr;
+            if (a && anipatch::CanRideHorse(a) && hook::ChangeLeader(party[i])) {
+              Log("horse: %u cannot ride (no riding animation), reins to %u", rider, party[i]);
+              break;
+            }
+          }
+        }
+      } else {
+        s_triedFrom = 0xFFFF;
+      }
+    }
   }
 
   if (g_snap.modelsLoading && static_cast<LONG>(GetTickCount() - g_modelsReadyAt) >= 0) {
