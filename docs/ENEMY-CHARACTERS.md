@@ -81,6 +81,32 @@ These are **the same function names** as the party crafts of `t_magic.tbl` (Alti
 = `AniBtlCraft00`). So `t_magic` records will have to be created in memory for them, filled from
 their enemy actions.
 
+### 2.3 Portraits (seen in game, test 1)
+
+McBurn and Duvalie show up in the party, but with no image in the formation menu nor in the
+column of the 4 fighters. What happens:
+
+- package names are built from the id: `I_CHR_%03d` (`0x4DFE80`, portrait), `I_CHR_BU_%03d`
+  (`0x4DFDB0`, bust), `I_CHR_F_%03d` (`0x578C50`, face). `I_CHR_027` and `I_CHR_029` do not
+  exist;
+- each package holds one image with an internal name (`ch22.png`, `chbu22.png`, `chf_22.png`);
+- the interface declares these images one by one in a large init function (`0x698260`):
+  `chf_00` to `chf_47` at 256 x 256, hard-coded, **without 27 or 29**;
+- the `avfNNNV` dialogue faces are "character id + variant" (`avf0071` = Fie, variant 1), not
+  model numbers: McBurn and Duvalie have none.
+
+**No image of McBurn or Duvalie exists in the menus' format.** Their only images in the game:
+`I_NOTE_NPC071` / `I_NOTE_NPC073` (notebook portrait), `I_SVIS071` / `I_SVIS073` (large
+artwork), `I_BTLSM071` / `I_BTLSM073` (action bar icon).
+
+Options, from the simplest to the most complete:
+
+1. borrow another character's portrait (simple, but the wrong face);
+2. their notebook portrait: load `I_NOTE_NPC071` instead of `I_CHR_027` and declare the
+   matching image in the interface's registry (in memory), with a possibly imperfect framing;
+3. purpose-made images, shipped with the mod and loaded instead (Falcom's compressed `.phyre`
+   format to produce).
+
 ## 3. Planned steps
 
 1. **(this build)** McBurn and Duvalie selectable in F8 ("Enemies" group), stats copied from

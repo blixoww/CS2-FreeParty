@@ -83,6 +83,33 @@ Ce sont **les mêmes noms de fonctions** que ceux des crafts de groupe de `t_mag
 Arm d'Altina = `AniBtlCraft00`). Il faudra donc créer en mémoire des fiches `t_magic` pour eux,
 remplies à partir de leurs actions ennemies.
 
+### 2.3 Les portraits (constaté en jeu, essai 1)
+
+McBurn et Duvalie apparaissent dans l'équipe, mais sans image dans le menu de formation ni
+dans la colonne des 4 combattants. Ce qui se passe :
+
+- les noms des paquets sont fabriqués à partir de l'id : `I_CHR_%03d` (`0x4DFE80`, portrait),
+  `I_CHR_BU_%03d` (`0x4DFDB0`, buste), `I_CHR_F_%03d` (`0x578C50`, visage). `I_CHR_027` et
+  `I_CHR_029` n'existent pas ;
+- chaque paquet contient une image au nom interne (`ch22.png`, `chbu22.png`, `chf_22.png`) ;
+- l'interface déclare ces images une par une dans une grande fonction d'initialisation
+  (`0x698260`) : `chf_00` à `chf_47` en 256 × 256, codés en dur, **sans 27 ni 29** ;
+- les visages de dialogue `avfNNNV` sont « id du personnage + variante » (`avf0071` = Fie,
+  variante 1), pas des numéros de modèle : McBurn et Duvalie n'en ont pas.
+
+**Aucune image de McBurn ou Duvalie n'existe au format des menus.** Les seules images d'eux
+dans le jeu : `I_NOTE_NPC071` / `I_NOTE_NPC073` (portrait du carnet), `I_SVIS071` /
+`I_SVIS073` (grande illustration), `I_BTLSM071` / `I_BTLSM073` (icône de la barre d'action).
+
+Pistes, de la plus simple à la plus complète :
+
+1. emprunter le portrait d'un autre personnage (simple, mais faux visage) ;
+2. leur portrait du carnet : charger `I_NOTE_NPC071` à la place de `I_CHR_027` et déclarer
+   l'image correspondante dans le registre de l'interface (en mémoire), au risque d'un cadrage
+   imparfait ;
+3. des images faites exprès, livrées avec le mod et chargées à la place (format `.phyre`
+   compressé de Falcom à produire).
+
 ## 3. Étapes prévues
 
 1. **(cette version)** McBurn et Duvalie sélectionnables dans F8 (groupe « Ennemis »), stats
