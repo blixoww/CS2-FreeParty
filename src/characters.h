@@ -1,7 +1,8 @@
 #pragma once
 // Playable characters of Trails of Cold Steel II (ids from data/text/dat_us/t_name.tbl,
-// starter weapons from t_item.tbl, master quartz from late-game saves; Clotilde, Altina and
-// Crow have none in the game: arts quartz for the first two, Force (the CP one) for Crow).
+// starter weapons from t_item.tbl, master quartz from late-game saves; the experimental
+// characters have none in the game: arts quartz for Clotilde and Altina, Force (the CP one) for
+// Crow, quartz nobody else wears for Lloyd and Rixia).
 #include <cstdint>
 #include <cwchar>
 #include <string>
@@ -44,8 +45,8 @@ inline constexpr CharInfo kChars[] = {
     {17, L"Elise", 2050, 3212, kGroupGuest, {500, 501, 516}, 1, 1, false},        // Vierge / Aries
     {18, L"Alfin", 2113, 3218, kGroupGuest, {520, 521, 532, 536}, 4, 3, false},        // Lydia Rod / Pandora
     {19, L"Clotilde", 2150, 3221, kGroupExperimental, {640, 641, 642, 656}, 4, 3, true},  // Kerykeion / Magius
-    {20, L"Lloyd", 2215, kNoItem, kGroupExperimental, {560, 561, 562, 576}, 1, 1, false},     // Pentagon
-    {21, L"Rixia", 2265, kNoItem, kGroupExperimental, {580, 581, 582, 596}, 1, 1, false},     // Bakuya
+    {20, L"Lloyd", 2215, 3220, kGroupExperimental, {560, 561, 562, 576}, 1, 1, false},     // Pentagon / Chevalier
+    {21, L"Rixia", 2265, 3228, kGroupExperimental, {580, 581, 582, 596}, 1, 1, false},     // Bakuya / Calamity
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
 };

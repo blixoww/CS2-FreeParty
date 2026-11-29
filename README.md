@@ -141,7 +141,8 @@ show up white in it).
 - **Class VII**: Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Guests**: Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
 - **Experimental**: Clotilde, Lloyd, Rixia, Altina, Crow. The game gives them no master quartz:
-  the mod gives Clotilde Magius and Altina Criminal (arts), and Crow Force (CP, like Rean).
+  the mod gives Clotilde Magius and Altina Criminal (arts), Crow Force (CP, like Rean), Lloyd
+  Chevalier and Rixia Calamity.
   On the field, the game does not plan for them to be controlled; the mod gives three of them a
   field attack:
   - **Clotilde**: her attack (the three electric orbs), which stuns like everyone else's;

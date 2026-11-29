@@ -145,8 +145,8 @@ les nouveaux personnages y apparaissent en blanc).
 - **Classe VII** : Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Invités** : Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
 - **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Le jeu ne leur donne aucune master
-  quartz : le mod donne Magius à Clotilde et Criminal à Altina (arts), et Force à Crow (CP, comme
-  Rean).
+  quartz : le mod donne Magius à Clotilde et Criminal à Altina (arts), Force à Crow (CP, comme
+  Rean), Chevalier à Lloyd et Calamity à Rixia.
   Sur le terrain, le jeu ne prévoit pas de les contrôler ; le mod donne une attaque de terrain
   à trois d'entre eux :
   - **Clotilde** : son attaque (les trois boules électriques), qui étourdit comme celle des
