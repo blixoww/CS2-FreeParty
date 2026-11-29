@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "../src/lang.h"
+#include "portraits.h"
 #include "resource.h"
 
 #ifndef RRF_SUBKEY_WOW6464KEY
@@ -235,6 +236,32 @@ bool WriteResource(int id, const std::wstring& dest) {
 // Error codes for the command-line (elevated) mode.
 enum Result { kOk = 0, kFailed = 1, kAccessDenied = 2, kForeignDll = 3 };
 
+// Portraits of McBurn and Duvalie, made from the player's Trails into Reverie when it is
+// installed (nothing else needed: the game works without them, with empty images).
+int g_portraits = 0;  // packages made by the last install, -1 = error, -2 = no Reverie
+
+std::wstring ReverieDir(const std::wstring& game) {
+  std::vector<std::wstring> libs = SteamLibraries();
+  // The library holding the game itself: <library>\steamapps\common\<game>.
+  std::wstring lib = game;
+  for (int i = 0; i < 3; ++i) {
+    const size_t cut = lib.find_last_of(L'\\');
+    lib = cut == std::wstring::npos ? L"" : lib.substr(0, cut);
+  }
+  if (!lib.empty()) libs.insert(libs.begin(), lib);
+  return portraits::FindReverie(libs);
+}
+
+void MakePortraits(const std::wstring& game) {
+  const std::wstring rev = ReverieDir(game);
+  if (rev.empty()) {
+    g_portraits = -2;
+    return;
+  }
+  std::wstring error;
+  g_portraits = portraits::Make(game, rev, game + L"\\data\\asset\\D3D11", &error);
+}
+
 Result DoInstall(const std::wstring& game) {
   std::wstring bin = Bin(game), dll = bin + L"\\" + kDllName, ini = bin + L"\\" + kIniName;
   if (FileExists(dll) && !IsOurDll(dll)) return kForeignDll;
@@ -243,16 +270,14 @@ Result DoInstall(const std::wstring& game) {
   if (!FileExists(ini)) WriteResource(IDR_MOD_INI, ini);  // never overwrite the player's presets
   if (g_writeLang) WritePrivateProfileStringW(L"General", L"Language", LangCode(CurrentLang()), ini.c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.running").c_str());
+  MakePortraits(game);
   return kOk;
 }
 
-// Portrait packages made by scripts/make_portraits.py (new names in data/asset/D3D11). Only
-// deleted when uncompressed (flags 0 in the first entry): the game's own are all compressed.
+// Portrait packages made at install time (new names in data/asset/D3D11). Only deleted when
+// uncompressed (flags 0 in the first entry): the game's own are all compressed.
 void RemoveMadePortraits(const std::wstring& game) {
-  static const wchar_t* kMade[] = {
-      L"I_CHR_027", L"I_CHR_BU_027", L"I_CHR_F_027", L"I_BTLFN071", L"I_BTLNN071", L"I_BTLCBN071", L"I_BTLCEN071",
-      L"I_CHR_029", L"I_CHR_BU_029", L"I_CHR_F_029", L"I_BTLFN073", L"I_BTLNN073", L"I_BTLCBN073", L"I_BTLCEN073"};
-  for (const wchar_t* name : kMade) {
+  for (const std::wstring& name : portraits::Names()) {
     std::wstring path = game + L"\\data\\asset\\D3D11\\" + name + L".pkg";
     HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
     if (f == INVALID_HANDLE_VALUE) continue;
@@ -404,14 +429,19 @@ void OnInstall() {
   if (r == kOk) {
     SetStatus(Tr(L"Installed! Start the game, then press F8.", L"C'est installé ! Lance le jeu, puis touche F8."), kGreen);
     RefreshUi();
-    MessageBoxW(g_wnd,
-                Tr(L"Installed!\n\n"
-                   L"Start the game as usual (from Steam), load your save,\n"
-                   L"then press the F8 key to choose your party.",
-                   L"C'est installé !\n\n"
-                   L"Lance le jeu comme d'habitude (depuis Steam), charge ta partie,\n"
-                   L"puis appuie sur la touche F8 pour choisir ton équipe."),
-                Title(), MB_ICONINFORMATION);
+    std::wstring msg = Tr(L"Installed!\n\n"
+                          L"Start the game as usual (from Steam), load your save,\n"
+                          L"then press the F8 key to choose your party.",
+                          L"C'est installé !\n\n"
+                          L"Lance le jeu comme d'habitude (depuis Steam), charge ta partie,\n"
+                          L"puis appuie sur la touche F8 pour choisir ton équipe.");
+    if (g_portraits > 0)
+      msg += Tr(L"\n\nPortraits of McBurn and Duvalie made from Trails into Reverie.",
+                L"\n\nPortraits de McBurn et Duvalie faits à partir de Trails into Reverie.");
+    else if (g_portraits == -1)
+      msg += Tr(L"\n\nThe portraits of McBurn and Duvalie could not be made from Trails into Reverie.",
+                L"\n\nLes portraits de McBurn et Duvalie n'ont pas pu être faits à partir de Trails into Reverie.");
+    MessageBoxW(g_wnd, msg.c_str(), Title(), MB_ICONINFORMATION);
   } else {
     SetStatus(Tr(L"The installation did not complete.", L"L'installation n'a pas abouti."), kErr);
     RefreshUi();
@@ -714,6 +744,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     }
     std::wstring game = NormalizePick(ArgAfter(argc, argv, i));
     if (_wcsicmp(argv[i], L"/install") == 0) return game.empty() ? kFailed : DoInstall(game);
+    if (_wcsicmp(argv[i], L"/portraits") == 0) {  // tests: /portraits "<game>" "<output folder>"
+      std::wstring rev = game.empty() ? L"" : ReverieDir(game);
+      if (rev.empty() || argc <= i + 2) return kFailed;
+      std::wstring error;
+      int n = portraits::Make(game, rev, argv[i + 2], &error);
+      if (FILE* f = _wfopen((std::wstring(argv[i + 2]) + L"\\portraits.txt").c_str(), L"w")) {
+        fwprintf(f, L"%d %ls\n", n, error.c_str());
+        fclose(f);
+      }
+      return n > 0 ? kOk : kFailed;
+    }
     if (_wcsicmp(argv[i], L"/uninstall") == 0) {
       bool all = argc > i + 2 && _wcsicmp(argv[i + 2], L"/all") == 0;
       return game.empty() ? kFailed : DoUninstall(game, all);

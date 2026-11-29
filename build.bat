@@ -35,7 +35,7 @@ if exist assets\custom.ico (
 if errorlevel 1 exit /b 1
 
 echo [3/3] Installateur (CS2FreeParty-Setup.exe)
-"%CXX%" %FLAGS% %THEME% -municode -mwindows installer\installer.cpp build\installer_res.o ^
+"%CXX%" %FLAGS% %THEME% -municode -mwindows installer\installer.cpp installer\portraits.cpp build\installer_res.o ^
   -o dist\CS2FreeParty-Setup.exe -lole32 -lshell32 -lcomctl32 -ladvapi32 -luuid -lgdi32 -lmsimg32 -ldwmapi
 if errorlevel 1 exit /b 1
 
