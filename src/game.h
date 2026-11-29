@@ -134,13 +134,13 @@ int EnsureBattleStatus(uint16_t id, uint16_t donor, const char* script);
 // Returns the number of tables changed, -1 if they are not there yet. Main thread only.
 int EnsurePartyData(uint16_t id, uint16_t donor);
 
-// Unlock level of each orbment slot: game + 0x183F84 + (id * 9 + slot) * 2 (0 = locked). Gives
-// `id` Rean's levels if all of its own are 0. Returns true if copied.
-bool CopySlotLevelsIfNone(uint16_t id);
-
-// Puts `quartz` in character `id`'s orbment (slots 1-8) if it holds no quartz at all, each one
-// in a slot its element fits (t_orb "BaseList": [game+0x108328] +0x20/+0x24, 0x14 bytes, id,
-// line count, then the 8 slots' element restriction, 0 = any). Returns the number placed.
+// Puts the starter quartz (slots 1-8, 0 = none) in character `id`'s orbment, once: only if it
+// holds no quartz at all and was never given them. Each quartz goes to its own slot if that
+// slot is unlocked and its element fits (t_orb "BaseList": [game+0x108328] +0x20/+0x24, 0x14
+// bytes: id, line count, 8 element restrictions, 0 = any), otherwise to another one that fits.
+// "Given" is saved with the game: the level of slot 0 (the master quartz slot, never upgraded,
+// 1 for everyone) is set to 2. Slot levels: game + 0x183F84 + (id * 9 + slot) * 2.
+// Returns the number placed.
 int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n);
 
 // Adds the crafts of kEnemyCrafts to the craft table, t_magic "magic": [game+0x1082EC]

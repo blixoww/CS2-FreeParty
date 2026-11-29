@@ -575,23 +575,12 @@ int EnsureModelFixes() {
   return changed;
 }
 
-bool CopySlotLevelsIfNone(uint16_t id) {
-  constexpr uint32_t kSlotLevels = 0x183F84;
-  if (!Ready() || id == 0 || id >= kMaxCharId) return false;
-  auto* levels = reinterpret_cast<uint16_t*>(Obj() + kSlotLevels);
-  for (int k = 0; k < 9; ++k)
-    if (levels[id * 9 + k]) return false;
-  bool any = false;
-  for (int k = 0; k < 9; ++k) any |= levels[k] != 0;
-  if (!any) return false;
-  memcpy(levels + id * 9, levels, 9 * sizeof(uint16_t));
-  Log("orbment slot levels of char %u copied from Rean", id);
-  return true;
-}
-
 int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n) {
-  if (!Ready() || id >= kMaxCharId || !quartz) return 0;
+  constexpr uint16_t kGivenMark = 2;  // level of slot 0 once the starter quartz were given
+  if (!Ready() || id == 0 || id >= kMaxCharId || !quartz) return 0;
   auto* orb = reinterpret_cast<uint16_t*>(Obj() + kOffOrb + id * kOrbStride);
+  auto* levels = reinterpret_cast<uint16_t*>(Obj() + 0x183F84) + id * 9;
+  if (levels[0] >= kGivenMark) return 0;  // already given once (saved with the game)
   for (int s = 1; s <= 8; ++s)
     if (orb[s] != kEmptySlot) return 0;
   // Element restriction of each slot (0 = any).
@@ -607,24 +596,29 @@ int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n) {
           break;
         }
   }
-  const auto* levels = reinterpret_cast<const uint16_t*>(Obj() + 0x183F84);
+  auto fits = [&](int s, uint16_t q) {
+    return orb[s] == kEmptySlot && levels[s] && (!restrict[s] || QuartzElement(q) == restrict[s]);
+  };
   bool used[8] = {};
   int placed = 0;
-  // Restricted slots first, with a quartz of their element; then the free ones, in order.
-  for (int pass = 0; pass < 2; ++pass)
-    for (int s = 1; s <= 8; ++s) {
-      if (orb[s] != kEmptySlot || (pass == 0) != (restrict[s] != 0)) continue;
-      if (!levels[id * 9 + s]) continue;  // slot still locked
-      for (size_t q = 0; q < n && q < 8; ++q) {
-        if (used[q] || !quartz[q]) continue;
-        if (restrict[s] && QuartzElement(quartz[q]) != restrict[s]) continue;
-        orb[s] = quartz[q];
-        used[q] = true;
+  // Its own slot first (as the game's scene places it), then any other slot that fits.
+  for (size_t k = 0; k < n && k < 8; ++k)
+    if (quartz[k] && fits(static_cast<int>(k) + 1, quartz[k])) {
+      orb[k + 1] = quartz[k];
+      used[k] = true;
+      ++placed;
+    }
+  for (size_t k = 0; k < n && k < 8; ++k) {
+    if (used[k] || !quartz[k]) continue;
+    for (int s = 1; s <= 8; ++s)
+      if (fits(s, quartz[k])) {
+        orb[s] = quartz[k];
         ++placed;
         break;
       }
-    }
-  Log("starter quartz for char %u: %d placed", id, placed);
+  }
+  levels[0] = kGivenMark;
+  Log("starter quartz for char %u: %d placed (marked as given)", id, placed);
   return placed;
 }
 

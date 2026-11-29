@@ -86,10 +86,7 @@ void WriteMine() {
       game::GiveWeaponIfNone(id, kit.weapon);
       if (c) game::GiveCraftsIfNone(id, c->crafts, 8);
       for (const auto& b : kStarterQuartz)
-        if (b.id == id) {
-          game::CopySlotLevelsIfNone(id);
-          game::GiveQuartzIfNone(id, b.quartz, 8);
-        }
+        if (b.id == id) game::GiveQuartzIfNone(id, b.quartz, 8);
     }
     if (c) game::FixAttackRangeIfZero(id, c->range, c->area);
     // Characters the game never makes playable: brought up to Rean when below his level.

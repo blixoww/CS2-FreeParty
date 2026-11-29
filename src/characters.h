@@ -135,20 +135,37 @@ inline constexpr ModelFix kModelFixes[] = {
     {29, "C_NPC073_C00", "C_NPC073"},  // Duvalie: her armour, as in battle (her clips are for it)
 };
 
-// Starter quartz for the characters the game does not make playable at this point: given only
-// to an orbment with no quartz at all, each one in a slot whose element restriction allows it.
-// Mostly tier 2; McBurn, Ouroboros' strongest Enforcer, gets rarer ones.
+// Starter quartz, slots 1 to 8 (0 = none). Story characters: the quartz their first joining
+// scene equips ("66 03 <char> <quartz> <slot> 01" in data/scripts/scena), so that a character
+// taken earlier gets what the game would give. The others (never playable at this point):
+// builds of the mod, mostly tier 2, rarer ones for McBurn (Ouroboros' strongest Enforcer).
+// Given once (see GiveQuartzIfNone), to an orbment with no quartz at all.
 struct QuartzBuild {
   uint16_t id;
   uint16_t quartz[8];
 };
 inline constexpr QuartzBuild kStarterQuartz[] = {
-    // Clotilde (arts): Mind 2, EP 2, Cast 1, EP Cut 1, Shield 2, Action 1, HP 1, Fortuna R
+    {1, {3401, 3305, 3562, 3557}},              // Alisa (r0820)
+    {2, {3450, 3360, 3550, 3363}},              // Elliot (r0040)
+    {3, {3406, 3415, 3363, 3410}},              // Laura (m1010)
+    {4, {3607, 3559, 3309, 3314}},              // Machias (t1580)
+    {5, {3402, 3456, 3609, 3557}},              // Emma (m1010)
+    {6, {3551, 3452, 3461, 3610}},              // Jusis (r0205)
+    {7, {3455, 3500, 3458, 3410}},              // Fie (r0040)
+    {8, {3451, 3457, 3465, 3507}},              // Gaius (t4501)
+    {9, {3306, 3407, 3363, 3460}},              // Millium (r0820)
+    {11, {3409, 3515, 3411, 3310}},             // Sara (t4040)
+    {12, {3574, 3428, 3509, 3412}},             // Angelica (m3500)
+    {13, {3603, 3305, 3308, 3456, 3354, 3304}}, // Towa (m3500)
+    {14, {3501, 3356, 3510, 3609}},             // Sharon (t4040)
+    {15, {3351, 3605, 3368, 3559}},             // Claire (t4040)
+    {16, {3604, 3504, 3451, 3550}},             // Toval (t4000)
+    {17, {3600, 3358}},                         // Elise (t4000)
+    {18, {3556, 3554, 3405, 3555, 3406, 3558}}, // Alfin (m3500)
+    {20, {3332, 3572, 3330, 3383, 3429, 3308}}, // Lloyd (m5000)
+    {21, {3480, 3433, 3625, 3359, 3475, 3570}}, // Rixia (m5000)
+    // Mod builds. Clotilde (arts): Mind 2, EP 2, Cast 1, EP Cut 1, Shield 2, Action 1, HP 1, Fortuna R
     {19, {3610, 3608, 3512, 3557, 3364, 3507, 3361, 3567}},
-    // Lloyd (defender): Attack 2, Defense 2, HP 2, Shield 1, Hit 1, Impede 1, Action 1, Crest R
-    {20, {3411, 3310, 3362, 3363, 3559, 3510, 3507, 3321}},
-    // Rixia (speed): Attack 2, Action 2, Evade 2, Hit 1, Blind, Move 2, Defense 1, Chrono Drive R
-    {21, {3411, 3508, 3459, 3559, 3463, 3461, 3309, 3520}},
     // Altina (arts, mecha): Mind 2, EP 1, Cast 1, Defense 2, Shield 2, Action 1, HP 1, Earth Pulse R
     {22, {3610, 3607, 3512, 3310, 3364, 3507, 3361, 3320}},
     // Crow (CP, physical): Attack 2, Hit 1, Action 2, Impede 1, Defense 1, Evade 1, HP 1, Impassion R
