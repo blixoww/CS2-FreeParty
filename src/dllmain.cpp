@@ -37,11 +37,23 @@ BOOL CALLBACK LoadReal(PINIT_ONCE, PVOID, PVOID*) {
 
 void EnsureReal() { InitOnceExecuteOnce(&g_once, LoadReal, nullptr, nullptr); }
 
+HMODULE g_self = nullptr;
+
 std::wstring ModuleDir(HMODULE self) {
   wchar_t path[MAX_PATH];
   GetModuleFileNameW(self, path, MAX_PATH);
   std::wstring s = path;
   return s.substr(0, s.find_last_of(L'\\') + 1);
+}
+
+// Real start-up, on its own thread: DllMain runs under the Windows loader lock and only
+// starts this (log file, settings, crash marker, version check... all happen here).
+DWORD WINAPI StartThread(LPVOID) {
+  std::wstring dir = ModuleDir(g_self);
+  LogInit(dir + L"CS2FreeParty.log");
+  Log("CS2 Free Party loaded");
+  CoreStart(g_self, dir + L"CS2FreeParty.ini");
+  return 0;
 }
 
 }  // namespace
@@ -68,13 +80,10 @@ __declspec(dllexport) DWORD WINAPI XInputGetCapabilities(DWORD user, DWORD flags
 BOOL WINAPI DllMain(HINSTANCE self, DWORD reason, LPVOID) {
   if (reason == DLL_PROCESS_ATTACH) {
     DisableThreadLibraryCalls(self);
-    std::wstring dir = ModuleDir(self);
-    LogInit(dir + L"CS2FreeParty.log");
-    Log("CS2 Free Party loaded");
-    CoreStart(self, dir + L"CS2FreeParty.ini");  // only spawns a thread
+    g_self = self;
+    if (HANDLE t = CreateThread(nullptr, 0, StartThread, nullptr, 0, nullptr)) CloseHandle(t);
   } else if (reason == DLL_PROCESS_DETACH) {
-    CoreShutdown();
-    Log("clean exit");
+    CoreShutdown();  // just a file deletion (or not, after a crash)
   }
   return TRUE;
 }

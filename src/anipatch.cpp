@@ -376,6 +376,13 @@ void TickMecha(void* altina) {
   }
 }
 
+bool FieldAttackReady(void* actor, uint16_t id) {
+  if (id != 19 && id != 22 && id != 23) return true;
+  const uint8_t* base = *reinterpret_cast<const uint8_t**>(static_cast<uint8_t*>(actor) + 0x4B8 + 0x64);
+  Script live;
+  return base && !IsBadReadPtr(base, 0x40) && ParseHeader(base, &live) && AlreadyPatched(live);
+}
+
 bool PrepareFieldAttack(void* actor, uint16_t id) {
   if (id != 19 && id != 22 && id != 23) return false;
   auto* slot0 = static_cast<uint8_t*>(actor) + 0x4B8;

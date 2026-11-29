@@ -11,6 +11,10 @@ namespace anipatch {
 // something was done for this character.
 bool PrepareFieldAttack(void* actor, uint16_t id);
 
+// True if `actor`'s loaded script is the patched one (false: never prepared, or a new actor
+// that reuses the address of a prepared one).
+bool FieldAttackReady(void* actor, uint16_t id);
+
 // While Altina is controlled: gives her mecha its animation script (once, separately).
 void TickMecha(void* altina);
 

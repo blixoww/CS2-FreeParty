@@ -23,6 +23,9 @@ Snapshot g_snap;
 Pending g_pending = Pending::None;
 HWND g_ui = nullptr;
 std::wstring g_markerPath;  // exists while the game runs; left behind by a crash
+// A fatal exception was seen: the process may still end through ExitProcess (so DllMain's
+// detach runs), and the crash marker must then stay for the safe mode of the next launch.
+volatile LONG g_fatalSeen = 0;
 
 // Main-thread only.
 HWND g_gameWnd = nullptr;
@@ -228,13 +231,24 @@ void Tick() {
     static void* s_doneFor = nullptr;   // actor already prepared
     static void* s_lastActor = nullptr;
     static DWORD s_nextTry = 0;
+    static DWORD s_nextCheck = 0;
     void* actor = nullptr;
     uint16_t id = game::ControlledCharId(&actor);
     if (actor != s_lastActor) {
       s_lastActor = actor;
+      s_doneFor = nullptr;  // prepared again each time it is taken (packages can be unloaded)
       if (actor) Log("controlled character is now %u", id);
     }
     const CharInfo* c = id != 0xFFFF ? FindChar(id) : nullptr;
+    // The engine can free an actor and reuse its address (map change): the address alone does
+    // not prove the preparation is still there, so the script is checked once a second.
+    if (actor && actor == s_doneFor && static_cast<LONG>(GetTickCount() - s_nextCheck) >= 0) {
+      s_nextCheck = GetTickCount() + 1000;
+      if (!anipatch::FieldAttackReady(actor, id)) {
+        Log("field attack: char %u lost its preparation (new actor?), preparing again", id);
+        s_doneFor = nullptr;
+      }
+    }
     // Retried (once a second) until it works: the script may not be ready yet.
     if (c && c->battleAnimsOnField && actor && actor != s_doneFor &&
         static_cast<LONG>(GetTickCount() - s_nextTry) >= 0) {
@@ -364,6 +378,7 @@ LONG CALLBACK CrashLogger(EXCEPTION_POINTERS* ep) {
   bool fatal = code == EXCEPTION_ACCESS_VIOLATION || code == EXCEPTION_ILLEGAL_INSTRUCTION ||
                code == EXCEPTION_STACK_OVERFLOW || code == EXCEPTION_INT_DIVIDE_BY_ZERO ||
                code == 0xC0000374 /* heap corruption */;
+  if (fatal) InterlockedExchange(&g_fatalSeen, 1);
   if (fatal && InterlockedIncrement(&logged) <= 5) {
     // Only reads plain fields: safe enough inside an exception handler.
     Log("EXCEPTION 0x%08lX at %p (mod party active=%d, party=%ls)", code,
@@ -478,7 +493,12 @@ Tr(L"The game did not close normally last time: safe mode (priority to the game)
 }
 
 void CoreShutdown() {
+  if (g_fatalSeen) {
+    Log("exit after a crash: crash marker kept (safe mode next time)");
+    return;
+  }
   if (!g_markerPath.empty()) DeleteFileW(g_markerPath.c_str());
+  Log("clean exit");
 }
 
 Snapshot CoreSnapshot() {

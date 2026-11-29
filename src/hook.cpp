@@ -160,12 +160,20 @@ int ReleaseActorsExcept(const game::Party& keep) {
     for (auto k : keep) needed |= k == id;
     if (!needed) victims.push_back(a);
   }
+  int released = 0;
   for (void* a : victims) {
+    // Still in the engine's list? Releasing an earlier one may have freed this one.
+    bool present = false;
+    uint32_t count = *reinterpret_cast<uint16_t*>(field + 0xA90);
+    auto** list = *reinterpret_cast<uint8_t***>(field + 0xA94);
+    for (uint32_t i = 0; list && i < count && i < 0x90 && !present; ++i) present = list[i] == a;
+    if (!present) continue;
     Log("releasing actor of char %u (no longer needed)",
         *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(a) + 0x3C4));
     reinterpret_cast<ReleaseFn>(kReleaseCharacter)(field, nullptr, a);
+    ++released;
   }
-  return static_cast<int>(victims.size());
+  return released;
 }
 
 bool RefreshFieldActors() {
