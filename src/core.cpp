@@ -11,6 +11,13 @@
 
 namespace {
 
+// Cost of the mod's own work on the game's thread (Tick), shown in the heartbeat line.
+LARGE_INTEGER g_qpf = {};
+double g_tickTotalUs = 0.0, g_tickMaxUs = 0.0;
+unsigned g_tickCount = 0;
+
+void TimedTick();
+
 constexpr UINT WM_APP_CORE = WM_APP + 0x50;  // posted to the game window: run Tick() now
 constexpr UINT_PTR kTimerId = 0xC52F;
 constexpr UINT kTickMs = 100;
@@ -241,7 +248,17 @@ void Tick() {
       s_doneFor = nullptr;  // prepared again each time it is taken (packages can be unloaded)
       if (actor) Log("controlled character is now %u", id);
     }
-    const CharInfo* c = id != 0xFFFF ? FindChar(id) : nullptr;
+    // A battle unloads what was loaded for the field attack (Clotilde's first attack after a
+    // battle only played the animation): prepared again half a second after it ends.
+    static bool s_wasInBattle = false;
+    const bool inBattle = game::InBattle();
+    if (s_wasInBattle && !inBattle) {
+      s_doneFor = nullptr;
+      s_nextTry = GetTickCount() + 500;
+      Log("battle over: field attack of char %u to be prepared again", id);
+    }
+    s_wasInBattle = inBattle;
+    const CharInfo* c = id != 0xFFFF && !inBattle ? FindChar(id) : nullptr;
     // The engine can free an actor and reuse its address (map change): the address alone does
     // not prove the preparation is still there, so the script is checked once a second.
     if (actor && actor == s_doneFor && static_cast<LONG>(GetTickCount() - s_nextCheck) >= 0) {
@@ -275,22 +292,28 @@ void Tick() {
     static void* s_pendingTarget = nullptr;
     static uint16_t s_pendingBy = 0xFFFF;
     static DWORD s_hitAt = 0;
+    static bool s_pendingObject = false;  // crates: no target is picked for them
     if (actor) {
       uint16_t state = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(actor) + 0x998);
       if (state == 0x66 && s_lastState != 0x66) {
         auto* field = static_cast<uint8_t*>(game::FieldObject());
         auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
-        if (target && (id == 22 || id == 23)) {
+        if (id == 22 || id == 23) {
           s_pendingTarget = target;
+          s_pendingObject = true;
           s_pendingBy = id;
           s_hitAt = GetTickCount() + 450;
         }
       }
       s_lastState = state;
     }
-    if (s_pendingTarget && static_cast<LONG>(GetTickCount() - s_hitAt) >= 0) {
-      if (id == s_pendingBy) game::HitFieldMonster(s_pendingTarget, s_pendingBy);
+    if ((s_pendingTarget || s_pendingObject) && static_cast<LONG>(GetTickCount() - s_hitAt) >= 0) {
+      if (id == s_pendingBy) {
+        if (s_pendingTarget) game::HitFieldMonster(s_pendingTarget, s_pendingBy);
+        game::HitFieldObject(s_pendingBy);
+      }
       s_pendingTarget = nullptr;
+      s_pendingObject = false;
     }
   }
 
@@ -301,7 +324,11 @@ void Tick() {
     ++s_ticks;
     if (static_cast<LONG>(GetTickCount() - s_nextBeat) >= 0) {
       s_nextBeat = GetTickCount() + 60000;
-      Log("alive: %u ticks, party %ls", s_ticks, IdsToString(game::ReadParty()).c_str());
+      Log("alive: %u ticks, party %ls | mod work: %.0f us avg, %.0f us max per tick | party actors on the map: %d",
+          s_ticks, IdsToString(game::ReadParty()).c_str(), g_tickCount ? g_tickTotalUs / g_tickCount : 0.0,
+          g_tickMaxUs, game::PartyActorCount());
+      g_tickTotalUs = g_tickMaxUs = 0.0;
+      g_tickCount = 0;
     }
   }
 
@@ -358,14 +385,26 @@ void Tick() {
   if (changed) NotifyUi();
 }
 
+void TimedTick() {
+  if (!g_qpf.QuadPart) QueryPerformanceFrequency(&g_qpf);
+  LARGE_INTEGER a, b;
+  QueryPerformanceCounter(&a);
+  Tick();
+  QueryPerformanceCounter(&b);
+  const double us = static_cast<double>(b.QuadPart - a.QuadPart) * 1e6 / static_cast<double>(g_qpf.QuadPart);
+  g_tickTotalUs += us;
+  if (us > g_tickMaxUs) g_tickMaxUs = us;
+  ++g_tickCount;
+}
+
 LRESULT CALLBACK GameWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == WM_APP_CORE) {
     if (wp == 1) SetTimer(hwnd, kTimerId, kTickMs, nullptr);
-    Tick();
+    TimedTick();
     return 0;
   }
   if (msg == WM_TIMER && wp == kTimerId) {
-    Tick();
+    TimedTick();
     return 0;
   }
   return g_unicodeWnd ? CallWindowProcW(g_origProc, hwnd, msg, wp, lp)

@@ -125,6 +125,16 @@ float EnsureFieldAttackReach(uint16_t id);
 // Checks that the monster is still on the map and within reach. Main thread only.
 bool HitFieldMonster(void* monster, uint16_t attackerId);
 
+// A breakable field object (crate...) hit by `attackerId`'s field attack, as the effect
+// collision does it (0x538B00, first loop): among the field objects ([field+0xA98] count,
+// +0xA9C list) of kind 2 with flags 1 and 0x800 but not 0x1000, the nearest one within reach
+// in front of the player, in sight (0x541F10), is broken by 0x552430 (effect, sound, loot).
+// Returns true if one was broken. Main thread only.
+bool HitFieldObject(uint16_t attackerId);
+
+// Actors on the current map created for the party (actor + 0x3C8 == 1), -1 without a field.
+int PartyActorCount();
+
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
 }  // namespace game

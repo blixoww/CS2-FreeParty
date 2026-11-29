@@ -85,6 +85,9 @@ const Signature kSignatures[] = {
     {0x57C9D0, "\x55\x8B\xEC\x56\x8B\x75\x08\xB8\xFF\xFF", 10},  // play a sound
     {0x5828C0, "\x55\x8B\xEC\x8B\x45\x08\x83\xF8\x01\x75", 10},  // pad vibration
     {0x6079E0, "\x55\x8B\xEC\x56\x8B\x75\x08\x85\xF6\x74", 10},  // defeated monster flags
+    {0x444A00, "\x55\x8B\xEC\x83\xEC\x14\x56\x8B\xF1\x8D", 10},  // object radius
+    {0x541F10, "\x55\x8B\xEC\x83\xEC\x40\x53\x57\x8B\x7D", 10},  // line of sight
+    {0x552430, "\x55\x8B\xEC\x83\xEC\x60\x53\x56\x57\x68", 10},  // break a field object
 };
 
 alignas(16) uint16_t g_partyBuf[16];
@@ -498,6 +501,92 @@ bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
   b->data = g_craftBuf[id][1];
   b->count = static_cast<uint32_t>(n) | kNotOwned;
   Log("starter crafts for char %u: %u crafts", id, static_cast<unsigned>(n));
+  return true;
+}
+
+int PartyActorCount() {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  if (!field || !Readable(field + kFieldActorCount, 8)) return -1;
+  uint32_t n = *reinterpret_cast<uint16_t*>(field + kFieldActorCount);
+  auto** actors = *reinterpret_cast<uint8_t***>(field + kFieldActorList);
+  if (n > 0x90 || (n && !Readable(actors, n * sizeof(void*)))) return -1;
+  int count = 0;
+  for (uint32_t i = 0; i < n; ++i)
+    count += actors[i] && Readable(actors[i] + 0x3C8, 1) && actors[i][0x3C8] == 1;
+  return count;
+}
+
+bool HitFieldObject(uint16_t attackerId) {
+  auto* field = static_cast<uint8_t*>(FieldObject());
+  const uint8_t* rec = ReachRecord(attackerId);
+  if (!field || !rec || !Readable(field + 0xA98, 8)) return false;
+  auto* player = *reinterpret_cast<uint8_t**>(field + 0xB34);
+  if (!player || !Readable(player, 0x100)) return false;
+  const uint32_t n = *reinterpret_cast<uint32_t*>(field + 0xA98) & 0x7FFFFFFF;
+  auto** objs = *reinterpret_cast<uint8_t***>(field + 0xA9C);
+  if (!n || n > 0x400 || !Readable(objs, n * sizeof(void*))) return false;
+
+  using Radius = float(__thiscall*)(void* obj);
+  using InSight = bool(__thiscall*)(void* field, void* from, void* to);
+  using Break = void(__thiscall*)(void* field, void* obj, int bonus, float x, float y, float z, float w);
+  using Name = const char*(__thiscall*)(void* obj);
+
+  const auto* p = reinterpret_cast<const float*>(player + 0xDC);
+  const float yaw = *reinterpret_cast<const float*>(player + 0xF0);
+  const float fx = sinf(yaw), fz = cosf(yaw);  // facing
+  const float reach = *reinterpret_cast<const float*>(rec + 8);
+  uint8_t* best = nullptr;
+  float bestD2 = 0.0f, bestRadius = 0.0f;
+  for (uint32_t i = 0; i < n; ++i) {
+    uint8_t* o = objs[i];
+    if (!o || !Readable(o, 0x2D0)) continue;
+    const uint32_t flags = *reinterpret_cast<uint32_t*>(o + 0x2B4);
+    const uint16_t kind = *reinterpret_cast<uint16_t*>(o + 0x2C4);
+    if (*reinterpret_cast<int*>(o + 0x110) != 2 || !(flags & 1) || !(flags & 0x800) || (flags & 0x1000))
+      continue;
+    if (kind == 5 || kind == 6) continue;  // special shapes, tested differently by the game
+    const auto* q = reinterpret_cast<const float*>(o + 0xDC);
+    const float dx = q[0] - p[0], dz = q[2] - p[2];
+    const float d2 = dx * dx + dz * dz;
+    const float radius = reinterpret_cast<Radius>(0x444A00)(o);
+    const float limit = reach + radius + 0.5f;
+    if (fabsf(q[1] - p[1]) > 1.5f || d2 > limit * limit) continue;
+    if (d2 > 0.25f && dx * fx + dz * fz < 0.0f) continue;  // behind the player
+    if (best && d2 >= bestD2) continue;
+    if (!reinterpret_cast<InSight>(0x541F10)(field, player, o)) continue;
+    best = o;
+    bestD2 = d2;
+    bestRadius = radius;
+  }
+  if (!best) return false;
+
+  // Bonus from the object's material (last letter of its name after '_') and the attacker's
+  // weapon attribute bytes (reach record + 2), as the game computes it.
+  int bonus = 0;
+  void** vtable = *reinterpret_cast<void***>(best);
+  const char* name = Readable(vtable, 0x20) ? reinterpret_cast<Name>(vtable[7])(best) : nullptr;
+  const size_t len = name && Readable(name, 1) ? strlen(name) : 0;
+  int material = 5;
+  if (len > 2 && name[len - 2] == '_') {
+    switch (name[len - 1]) {
+      case 'Z': material = 0; break;
+      case 'T': material = 1; break;
+      case 'S': material = 2; break;
+      case 'G': material = 3; break;
+    }
+  }
+  if (material < 4) {
+    const uint8_t v = rec[2 + material];
+    bonus = v == 10 ? 0x14 : v == 15 ? 0x23 : v == 25 ? 0x64 : 0;
+  }
+  // Hit point: on the object's side facing the player.
+  const auto* q = reinterpret_cast<const float*>(best + 0xDC);
+  float dx = p[0] - q[0], dz = p[2] - q[2];
+  const float len2 = sqrtf(dx * dx + dz * dz);
+  if (len2 > 0.001f) { dx /= len2; dz /= len2; }
+  reinterpret_cast<Break>(0x552430)(field, best, bonus, q[0] + dx * bestRadius * 0.5f, q[1],
+                                    q[2] + dz * bestRadius * 0.5f, 0.0f);
+  Log("field attack: char %u broke object %s (bonus %d)", attackerId, name && len ? name : "?", bonus);
   return true;
 }
 
