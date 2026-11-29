@@ -253,6 +253,7 @@ Result DoUninstall(const std::wstring& game, bool removeSettings) {
     if (!DeleteFileW(dll.c_str())) return GetLastError() == ERROR_ACCESS_DENIED ? kAccessDenied : kFailed;
   }
   DeleteFileW((bin + L"\\CS2FreeParty.log").c_str());
+  DeleteFileW((bin + L"\\CS2FreeParty.old.log").c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.running").c_str());
   if (removeSettings) DeleteFileW((bin + L"\\" + kIniName).c_str());
   return kOk;

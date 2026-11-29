@@ -37,7 +37,7 @@ l'équipe de ton choix, à n'importe quel chapitre et dans n'importe quel combat
   l'installateur (anglais par défaut).
 - **Sécurité** : validation de tout ce qui est écrit, auto-réparation si l'équipe devient
   incohérente, bouton **Réparer**, **mode sûr** automatique après un crash, journal
-  `CS2FreeParty.log`.
+  `CS2FreeParty.log` qui se nettoie tout seul (2 Mo maximum).
 
 Aucun fichier du jeu n'est modifié : le mod est une DLL qui se place à côté de l'exécutable.
 
@@ -135,7 +135,9 @@ les nouveaux personnages y apparaissent en blanc).
 - **Version du jeu** : au démarrage, le mod vérifie l'exécutable. S'il ne reconnaît pas la
   version, il se désactive (rien n'est écrit) et le dit dans la fenêtre.
 - **Journal** : `bin\Win32\CS2FreeParty.log` (actions du mod, changements d'équipe, et adresse
-  d'un éventuel crash). Joins-le si tu signales un problème.
+  d'un éventuel crash). Il ne dépasse jamais 2 Mo : les lignes plus anciennes, et le journal de
+  la session précédente, passent dans `CS2FreeParty.old.log`. Joins les deux si tu signales un
+  problème.
 
 ## Personnages
 
@@ -146,7 +148,9 @@ les nouveaux personnages y apparaissent en blanc).
   à trois d'entre eux :
   - **Clotilde** : son attaque (les trois boules électriques), qui étourdit comme celle des
     autres ;
-  - **Altina** : son mecha apparaît derrière elle, tourné vers l'ennemi, et frappe ;
+  - **Altina** : son mecha apparaît derrière elle, tourné vers l'ennemi, et frappe. Le faire
+    apparaître, rester en place, regarder dans la bonne direction et vraiment bouger le bras
+    sur le terrain a été, comme on dit en anglais, *a pain in the ass* ;
   - **Crow** : son attaque de combat jouée sur le terrain.
 
   Pour Altina et Crow, le mod reproduit aussi l'**impact** comme le jeu : selon l'écart de

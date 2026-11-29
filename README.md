@@ -36,7 +36,7 @@ party of your choice, in any chapter and in any battle.
   (English by default).
 - **Safety**: everything written is validated, automatic repair if the party becomes
   inconsistent, a **Repair** button, automatic **safe mode** after a crash, a
-  `CS2FreeParty.log` log file.
+  `CS2FreeParty.log` log file that cleans itself up (2 MB at most).
 
 No game file is modified: the mod is a DLL placed next to the game's executable.
 
@@ -132,7 +132,8 @@ show up white in it).
 - **Game version**: at startup, the mod checks the executable. If it does not recognize the
   version, it turns itself off (nothing is written) and says so in the window.
 - **Log**: `bin\Win32\CS2FreeParty.log` (mod actions, party changes, and the address of a crash
-  if any). Attach it if you report a problem.
+  if any). It never grows past 2 MB: older lines, and the previous session's log, go to
+  `CS2FreeParty.old.log`. Attach both if you report a problem.
 
 ## Characters
 
@@ -142,7 +143,9 @@ show up white in it).
   On the field, the game does not plan for them to be controlled; the mod gives three of them a
   field attack:
   - **Clotilde**: her attack (the three electric orbs), which stuns like everyone else's;
-  - **Altina**: her mecha appears behind her, facing the enemy, and strikes;
+  - **Altina**: her mecha appears behind her, facing the enemy, and strikes. Getting that
+    mecha to show up, stay in place, face the right way and actually swing its arm on the
+    field was a real pain in the ass;
   - **Crow**: his battle attack played on the field.
 
   For Altina and Crow, the mod also reproduces the **impact** the way the game does: depending
