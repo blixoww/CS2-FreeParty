@@ -4,3 +4,5 @@ dist/
 *.log
 # Icone personnelle (ex. extraite d un jeu) : jamais versionnee
 assets/custom.ico
+# Procedure locale de build / tag / release : jamais versionnee
+PROCEDURE-VERSION.md
