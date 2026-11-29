@@ -51,7 +51,8 @@ Copie faite par `0x56F440` à partir des données en jeu (boucle `0x56F9F0`, 48 
 
 Personnages (`t_name.tbl`) : 0 Rean, 1 Alisa, 2 Elliot, 3 Laura, 4 Machias, 5 Emma, 6 Jusis,
 7 Fie, 8 Gaius, 9 Millium, 11 Sara, 12 Angelica, 13 Towa, 14 Sharon, 15 Claire, 16 Toval,
-17 Elise, 18 Alfin, 19 Clotilde, 20 Lloyd, 21 Rixia, 22 Altina, 23 Crow.
+17 Elise, 18 Alfin, 19 Clotilde, 20 Lloyd, 21 Rixia, 22 Altina, 23 Crow, 27 McBurn, 29 Duvalie
+(des boss : le mod construit leurs données de groupe, voir [PERSONNAGES-ENNEMIS.md](PERSONNAGES-ENNEMIS.md)).
 
 Objets (`t_item.tbl`) : armes par personnage dans les catégories `0x8C`-`0xA3` (le champ
 « personnage » de l'objet = id ci-dessus), armures `0xBE` (400 = Reinforced Vest), chaussures
@@ -119,3 +120,46 @@ terrain l'attaque échoue sur « play_effect(130): not effect data ». Altina : 
 sans animation ; son mecha (`C_NPC079`, acteur id 71 attaché via `+0x984`) n'a pas de script
 chargé sur le terrain (`slot+0x64 = 0`). Ce qu'en fait le mod : voir
 [ATTAQUES-DE-TERRAIN.md](ATTAQUES-DE-TERRAIN.md).
+
+## Tables de données en mémoire (v1.0.0)
+
+Le jeu charge ses fichiers `.tbl` dans des objets dont les pointeurs se suivent dans l'objet
+principal. Le mod y ajoute des fiches en mémoire (McBurn, Duvalie), jamais sur le disque.
+
+| Pointeur (objet) | Table | Contenu |
+|---|---|---|
+| `+0x1082E8` | `t_item` | index direct `[+0x28 + id × 4]` (`0x519A10`) ; fiches de `0x64` octets : `+0x14` id, `+0x16` personnage, `+0x24` nom, `+0x28` description |
+| `+0x1082EC` | `t_magic` | `+0x20` / `+0x24`, fiches de `0x50` octets (disposition dans [PERSONNAGES-ENNEMIS.md](PERSONNAGES-ENNEMIS.md)) |
+| `+0x108308` | `t_name` | fiches de `0x34` octets : `+4` nom, `+8` modèle, `+0x10` script d'animation ; c'est la **première** fiche d'un id qui sert |
+| `+0x108314` | `t_chrdata` | fiches de `0x18` octets |
+| `+0x108318` | `t_status` + `t_mons` | fiches de combat par nom, portée, correspondance id → nom |
+| `+0x108328` | `t_orb` | `BaseList` en `+0x20` (`0x14` octets : id, nombre de lignes, 8 restrictions d'élément, 1 terre à 7 mirage), `OrbLineList` en `+0x28` (id, ligne, emplacements, terminé par `0xFFFF`) |
+| `+0x108330` | `t_linkab` | fiches de `0x10` octets |
+| `+0x108360` | `t_slot` | fiches de `0x16` octets |
+
+## Données par personnage (v1.0.0)
+
+| Offset (objet) | Contenu |
+|---|---|
+| `+0x183804 + id×0x10` | équipement |
+| `+0x1846A4 + id×0x12` | orbement : master quartz + 8 quartz (`9999` = vide) |
+| `+0x183B04 + id×8` / `+0x183C84 + id×8` | crafts affichés en combat / appris (tableaux dynamiques) |
+| `+0x183E04 + id×8` | liste des arts, recalculée par `0x5960E0(id)` (thiscall sur `0x533630()` = objet `+0x1837E8`) |
+| `+0x183F84 + (id×9 + emplacement)×2` | niveaux des emplacements (emplacement 0 = master quartz ; la marque « quartz donnés » du mod) |
+
+Instructions de scène (`data/scripts/scena/dat_us`) : `65 00 u32` ajoute un objet, `66 03
+personnage quartz position 01` équipe un quartz (position = rang le long de `OrbLineList`, pas
+un numéro d'emplacement), `66 06` niveau d'emplacement, `5C 00 personnage craft` apprend un
+craft.
+
+## Chargeur de scripts d'animation (v1.0.0)
+
+`0x5009A0` `LoadAniScript(nom, drapeau)` : thiscall sur l'acteur, `ret 8`, prologue
+`55 8B EC 83 EC 48`. Une copie du script par acteur, dans le support en `acteur + 0x4B4`
+(données en `+0xB4`) ; 19 appelants, combat compris. **Intercepté par le mod** (6 octets
+déplacés dans un tremplin) pour ajouter les animations de lien aux copies de McBurn et Duvalie
+après le chargement.
+
+Les entrées de la table des noms sont des positions sur 16 bits dans le script : une fonction ne
+peut être renommée qu'avec les chaînes du script lui-même (les noms de fonctions de test
+inutilisées donnent la place).

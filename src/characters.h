@@ -7,7 +7,7 @@
 #include <cwchar>
 #include <string>
 
-// kGroupEnemy (dev branch): bosses of the story with no party data at all in the game.
+// kGroupEnemy: bosses of the story with no party data at all in the game.
 enum CharGroup { kGroupClassVII = 0, kGroupGuest = 1, kGroupExperimental = 2, kGroupEnemy = 3 };
 
 struct CharInfo {

@@ -5,41 +5,32 @@
 A mod for **The Legend of Heroes: Trails of Cold Steel II** (PC, Steam) that lets you play the
 party of your choice, in any chapter and in any battle.
 
-- A window (**F8** in game) to tick up to **7 characters** (4 active + 3 in reserve).
-- You then reorder them in the **game's formation menu**, as usual. The mod remembers the order.
+- A window (**F8** in game) to tick up to **7 characters** (4 active + 3 in reserve). You then
+  reorder them in the **game's formation menu**, as usual: the mod remembers the order.
 - **Presets**: save several formations and load them whenever you want.
-- **Priority**: by default **the game** decides (the story can change the party).
-  Switch the priority to **My formation** and your formation is put back automatically as soon
-  as the story changes the party. Can be changed on the fly, without restarting the game.
-- **Back to the game's formation** at any time.
-- **Models on the map**: the game only creates 3D models for the party, when the map loads. The
-  mod also keeps loaded the characters planned by the story (scenes always find them) and those
-  of your formation (switching character on the field works right away, without changing area).
-  Models that are no longer needed are released when you apply another formation, to avoid lag.
-- **Controlled character**: if the one you control is no longer among the 4 active members,
-  control goes to the first one of your formation (otherwise the character switch key stops
-  working).
-- **Scenes**: during a cutscene, if you control a character the story does not expect, control
-  goes to the leader planned by the story (only the right characters are shown), then comes back
-  to you when the scene ends.
-- **Starter equipment**: a character that was **never equipped** (no weapon, no master quartz)
-  gets a basic kit (their CS2 starting weapon, Reinforced Vest, Reinforced Boots and their master
-  quartz). A character already equipped **keeps their build**, except an **empty master quartz
-  slot**, which gets their master quartz. Same for **crafts**: a character with no craft at all
-  gets their basic crafts and S-craft.
-- **Attack range**: the game only sets a character's range when they join the story; the mod
-  fixes it for those added early (otherwise they hit nothing).
-- **Never-playable characters** (Clotilde, Altina…): brought up to Rean's level (level, EXP,
-  stats) if they are below it, never lowered.
-- **Field attacks** for Clotilde, Altina (with her mecha) and Crow, who have none in the game:
-  animation, impact, stun and defeated monster just like the other characters.
-- **English or French interface**: a drop-down menu in the F8 window and in the installer
-  (English by default).
-- **Safety**: everything written is validated, automatic repair if the party becomes
-  inconsistent, a **Repair** button, automatic **safe mode** after a crash, a
-  `CS2FreeParty.log` log file that cleans itself up (2 MB at most).
+- **Priority**: by default **the game** decides (the story can change the party). Switch it to
+  **My formation** and your formation is put back as soon as the story changes the party.
+  **Back to the game's formation** at any time.
+- **Models on the map**: the mod keeps loaded the characters of your formation and those planned
+  by the story, so switching character and cutscenes work right away. During a cutscene,
+  control goes to the leader the story expects, then comes back to you.
+- **Characters ready to fight**: a character added early gets what they lack, **only where the
+  slot is empty**: starter weapon and armour, master quartz, 8 starter quartz (those the story
+  gives them), crafts, attack range. Characters the story never teaches get their crafts **as
+  they level up**. Details: [docs/CHARACTER-SETUP.md](docs/CHARACTER-SETUP.md).
+- **Never-playable characters** (Clotilde, Lloyd, Rixia, Altina, Crow) brought up to Rean's
+  level, never lowered, with a master quartz chosen for them.
+- **McBurn and Duvalie (experimental)**: playable, with their crafts and S-craft, a weapon,
+  master quartz, quartz, arts, links, portraits and a field attack. Details:
+  [docs/ENEMY-CHARACTERS.md](docs/ENEMY-CHARACTERS.md).
+- **Field attacks** for Clotilde, Altina (with her mecha), Crow, McBurn and Duvalie, who have
+  none in the game: animation, impact, stun and defeated monster like everyone else.
+- **English or French interface** (English by default).
+- **Safety**: everything written is validated, automatic repair, a **Repair** button, automatic
+  **safe mode** after a crash, a `CS2FreeParty.log` log file (2 MB at most).
 
-No game file is modified: the mod is a DLL placed next to the game's executable.
+No game file is modified: the mod is a DLL placed next to the game's executable, plus a few new
+files (McBurn's and Duvalie's portraits) that the uninstaller removes.
 
 ## Installation (2 minutes)
 
@@ -54,33 +45,33 @@ No game file is modified: the mod is a DLL placed next to the game's executable.
    - If Windows asks for permission (game installed under "Program Files"), click **Yes**.
 4. Start the game as usual from Steam, load your save and press **F8**.
 
-You can delete `CS2FreeParty-Setup.exe` after installing, or keep it to uninstall.
-
 In **exclusive full screen** the game may minimize when the mod window opens: pick windowed or
 borderless windowed mode in the game options.
 
 ### Update / uninstall
 
-Run `CS2FreeParty-Setup.exe` again:
-- **Update** replaces the mod and keeps your formations;
-- **Uninstall** removes the mod (it asks whether to keep your saved formations).
+Run `CS2FreeParty-Setup.exe` again: **Update** replaces the mod and keeps your formations;
+**Uninstall** removes it (it asks whether to keep your saved formations). The game must be
+closed. To turn the mod off without uninstalling it: `Enabled=0` in
+`bin\Win32\CS2FreeParty.ini`.
 
-The game must be closed; the installer reminds you if it is running. To turn the mod off
-without uninstalling it: `Enabled=0` in `bin\Win32\CS2FreeParty.ini`.
+After an update, apply your formation again (F8) so that the changes reach the characters
+already on the map.
 
 ### What the installer does
 
-- It looks for the game in your Steam libraries (on every drive), in the Windows registry
-  (Steam and GOG), then in the usual folders.
-- It copies two files into the game's `bin\Win32`: `xinput9_1_0.dll` (the mod) and
-  `CS2FreeParty.ini` (your settings, never overwritten; only the chosen language is updated in
-  it). No game file is modified.
+- It looks for the game in your Steam libraries, in the Windows registry (Steam and GOG), then
+  in the usual folders.
+- It copies into the game's `bin\Win32`: `xinput9_1_0.dll` (the mod), `CS2FreeParty.ini` (your
+  settings, never overwritten) and `CS2FreeParty.pak` (data pack). The pack's images (McBurn's
+  and Duvalie's portraits) are unpacked into the game's folders **under new names**: no game
+  file is replaced.
 - If another mod already uses `xinput9_1_0.dll`, it leaves it alone and tells you.
-- If your version of the game is not the tested one, it warns you (the mod then pauses itself,
-  with no risk).
+- If your version of the game is not the tested one, it warns you (the mod then pauses itself).
 
-> A save made while your formation is active contains that party (it is a valid party for the
-> game). Without the mod, the story will replace it at the next scripted party change.
+> A save made while your formation is active contains that party (a valid party for the game).
+> A save holding McBurn's or Duvalie's weapons or crafts contains ids that only the mod knows:
+> keep an older save if you plan to uninstall.
 
 ## The window
 
@@ -90,16 +81,15 @@ without uninstalling it: `Enabled=0` in `bin\Win32\CS2FreeParty.ini`.
 | Check boxes | Your formation, in the order you tick them (the first 4 are active). |
 | Take the party in game | Ticks the members currently in the party. |
 | Presets: Load / Save / Delete | Type a name then Save; pick one then Load. |
-| Priority: The game / My formation | Who wins when the story changes the party. Choosing "My formation" applies it at once; "The game" puts the game's one back. |
+| Priority: The game / My formation | Who wins when the story changes the party. |
 | Apply my formation | Puts your formation in place now. |
 | Back to the game's formation | Puts back the party planned by the story (and the priority to the game). |
 | Hide this window after "Apply" | Ticked by default: the window hides and the game gets the focus back. |
-| Repair (safety) | Puts back the story's party (remembered even after a crash) or, failing that, puts the current party in order. Priority to the game. |
+| Repair (safety) | Puts back the story's party (remembered even after a crash) or puts the current party in order. |
 
-Tip: apply your formation **outside battle with menus closed**, then open the game's formation
-menu to choose who is active. Right after "Apply", the window shows "Loading models…" for a few
-seconds: wait until it is gone before opening the formation menu (otherwise the new characters
-show up white in it).
+Tip: apply your formation **outside battle with menus closed**. Right after "Apply", wait until
+"Loading models…" is gone before opening the formation menu (otherwise the new characters show
+up white in it).
 
 ## `.ini` options
 
@@ -108,59 +98,48 @@ show up white in it).
 | Option | Default | Effect |
 |---|---|---|
 | `Enabled` | `1` | `0` turns the mod fully off. |
-| `Language` | `en` | Interface language: `en` or `fr` (also set from the window). |
+| `Language` | `en` | Interface language: `en` or `fr`. |
 | `Hotkey` | `F8` | Window key (`F1`…`F12` or a hex code). |
 | `Priority` | `Game` | `Mine`: your formation is put back after every story change. |
-| `GiveStarterKit` | `1` | Starter kit and crafts for characters that were never equipped. |
+| `GiveStarterKit` | `1` | Equipment, master quartz, quartz and crafts for empty slots. |
 | `CopyReanStats` | `1` | Never-playable characters brought up to Rean's level. |
 | `PreloadAll` | `0` | `1` keeps **all** characters loaded on every map (heavy: lag, white textures). |
 | `HideAfterApply` | `1` | Hide the window after "Apply". |
 | `GameDebugLog` | `0` | Diagnostics: copies the game's own messages into the log (can lag). |
 
 `[Preset.Name]`: your saved formations. `[Kits]`: custom starter kits (ids from
-`t_item.tbl`). `[State]`: the mod's internal memory (the story's party), do not edit.
+`t_item.tbl`). `[State]`: the mod's internal memory, do not edit.
 
 ## Safety and troubleshooting
 
 - **Safe mode**: if the game did not close normally, at the next start the priority is forced to
-  "The game" and nothing is applied automatically (shown as `[SAFE MODE]`). Safe mode ends as
-  soon as you choose "My formation" yourself or use "Repair".
+  "The game" and nothing is applied automatically (`[SAFE MODE]`). It ends as soon as you choose
+  "My formation" yourself or use "Repair".
 - **Automatic repair**: while your formation is in place, the mod checks that it stays
-  consistent (known characters, no duplicate, 7 at most, reserve = members 5 to 7) and repairs
-  it otherwise.
-- **Special story mode**: some sequences use an alternative party; the mod writes nothing
-  during them.
-- **Game version**: at startup, the mod checks the executable. If it does not recognize the
-  version, it turns itself off (nothing is written) and says so in the window.
-- **Log**: `bin\Win32\CS2FreeParty.log` (mod actions, party changes, and the address of a crash
-  if any). It never grows past 2 MB: older lines, and the previous session's log, go to
-  `CS2FreeParty.old.log`. Attach both if you report a problem.
+  consistent (known characters, no duplicate, 7 at most, reserve = members 5 to 7).
+- **Special story mode**: some sequences use an alternative party; the mod writes nothing then.
+- **Game version**: if the mod does not recognize the executable, it turns itself off.
+- **Log**: `bin\Win32\CS2FreeParty.log` (mod actions, party changes, address of a crash). Older
+  lines and the previous session go to `CS2FreeParty.old.log`. Attach both to a bug report.
 
 ## Characters
 
 - **Class VII**: Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
 - **Guests**: Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
-- **Experimental**: Clotilde, Lloyd, Rixia, Altina, Crow. The game gives them no master quartz:
-  the mod gives Clotilde Magius and Altina Criminal (arts), Crow Force (CP, like Rean), Lloyd
-  Chevalier and Rixia Calamity.
-  On the field, the game does not plan for them to be controlled; the mod gives three of them a
-  field attack:
-  - **Clotilde**: her attack (the three electric orbs), which stuns like everyone else's;
-  - **Altina**: her mecha appears behind her, facing the enemy, and strikes. Getting that
-    mecha to show up, stay in place, face the right way and actually swing its arm on the
-    field was a real pain in the ass;
-  - **Crow**: his battle attack played on the field.
+- **Experimental**: Clotilde, Lloyd, Rixia, Altina, Crow. Made for battles; on the field the
+  game does not plan for them to be controlled. Getting Altina's mecha to show up, stay in
+  place, face the right way and actually swing its arm on the field was a real pain in the ass.
+- **Enemies (experimental)**: McBurn, Duvalie. Bosses in CS2: the mod builds everything they
+  lack in memory. The newest and least tested part of the mod.
 
-  For Altina and Crow, the mod also reproduces the **impact** the way the game does: depending
-  on the level gap, the monster is stunned, simply hit or defeated (with its rewards), with the
-  game's spark, camera shake, vibration and sound.
+## Documentation
 
-  To do so, the mod rewrites **in memory** (never on disk) a few functions of their animation
-  script, based on the game's files. The detailed story (dead ends included) is in
-  [docs/FIELD-ATTACKS.md](docs/FIELD-ATTACKS.md).
-
-Starter kits can be customized in the `[Kits]` section of the `.ini` (item ids from
-`t_item.tbl`).
+| Document | Content |
+|---|---|
+| [CHARACTER-SETUP.md](docs/CHARACTER-SETUP.md) | Equipment, quartz, crafts and links given by the mod |
+| [ENEMY-CHARACTERS.md](docs/ENEMY-CHARACTERS.md) | McBurn and Duvalie: what was missing and how it is built |
+| [FIELD-ATTACKS.md](docs/FIELD-ATTACKS.md) | How the field attacks were rebuilt (dead ends included) |
+| [NOTES-RE.md](docs/NOTES-RE.md) | Technical notes and addresses of the executable |
 
 ## Building
 
@@ -172,23 +151,22 @@ build.bat
 ```
 
 Produces `dist\CS2FreeParty-Setup.exe`: the installer, which contains the mod
-(`build\xinput9_1_0.dll`, 32-bit) and the default `.ini`. It is the only file to distribute.
+(`build\xinput9_1_0.dll`, 32-bit), the default `.ini` and, when present, the data pack
+`assets\CS2FreeParty.pak`. The pack holds images derived from Falcom's games: it is never in
+the repository. It is built once with `CS2FreeParty-Setup.exe /makepack "<game>" "<out.pak>"`
+on a machine that also has Trails into Reverie.
 
-Custom icon (optional, never versioned): put an `assets\custom.ico`; the installer then uses it,
-with an azure theme, instead of the project's emblem (`assets/make_logo.py`).
+Custom icon (optional, never versioned): `assets\custom.ico`.
 
-Installer command-line options (elevated retry, tests):
-`/install "<game folder>"`, `/uninstall "<game folder>" [/all]`, `/detect <file>` (writes the
-detected folder), `/lang en|fr` (installer language, also written to the `.ini`). Exit codes:
-0 OK, 1 failure, 2 access denied, 3 another mod's DLL is present.
+Installer options: `/install "<game folder>"`, `/uninstall "<game folder>" [/all]`,
+`/detect <file>`, `/lang en|fr`, `/makepack`. Exit codes: 0 OK, 1 failure, 2 access denied,
+3 another mod's DLL is present.
 
 ## How it works
 
 The game loads `XINPUT9_1_0.dll` from its own folder before the Windows one: the mod's DLL
 forwards the XInput calls to the real system DLL and starts the mod. Every read and write of the
-game's memory happens on the game's main thread (through its window), never in parallel.
-Technical details and addresses: [docs/NOTES-RE.md](docs/NOTES-RE.md).
-How the field attacks of Clotilde, Altina and Crow were rebuilt (dead ends, engine mechanics,
-reproducing the impact): [docs/FIELD-ATTACKS.md](docs/FIELD-ATTACKS.md).
+game's memory happens on the game's main thread, never in parallel. Game data (tables, animation
+scripts) is only changed **in memory**.
 
 Supported version: Steam `ed8_2_PC_US.exe`, md5 `a970b1eeabfde716156db0dab17d7ef3`.

@@ -4,7 +4,7 @@
 
 This document tells how the mod gives a field attack (the strike you land while walking
 around, before a battle) to characters who have none in the game: **Clotilde**, **Altina** and
-**Crow**. It also covers the dead ends, the false leads, and how I ended up **reproducing
+**Crow** (and, since v1.0.0, **McBurn** and **Duvalie**, see the end of section 5). It also covers the dead ends, the false leads, and how I ended up **reproducing
 engine behaviors** instead of getting them "for free".
 
 Addresses are those of `ed8_2_PC_US.exe` (Steam version, md5
@@ -274,6 +274,13 @@ Crow (`npc018`) has **no** `AniFieldAttack` function, and no `FIELD_ATTACK` clip
   no `FIELD_ATTACK` clip, but he has `BTL_ATTACK` in his battle package. I replace the clip's
   name: **the animation shows up.**
 - `Ani_BT1_Load` = the "battle" block of his `Init` (weapon `C_EQU528`, BT1 package, effects).
+
+**McBurn and Duvalie** (`npc071`, `npc073`, see [ENEMY-CHARACTERS.md](ENEMY-CHARACTERS.md)) are
+in the same situation as Crow, and get the same treatment (`PatchBattleAttack` in
+`src/anipatch.cpp`): their battle attack played on the field, in place of an unused test
+function. One difference: their attack plays effects that their `Init` only loads in battle, so
+the `27 0A FE FF` effect loads of their `Init` are put in front of the body; without them the
+strike had no visual effect.
 
 ---
 

@@ -1,9 +1,12 @@
-# Rendre jouables des personnages ennemis (McBurn, Duvalie…)
+# Rendre jouables des personnages ennemis (McBurn, Duvalie)
 
 [English version](ENEMY-CHARACTERS.md)
 
-Travail en cours sur la branche `dev`. Ce document rassemble ce que j'ai trouvé dans les
-données et dans l'exécutable, ce qui manque, et l'ordre dans lequel je compte avancer.
+McBurn et Duvalie sont des boss dans CS2 : le jeu n'a aucune donnée de groupe pour eux. Depuis
+la v1.0.0, ils sont jouables (groupe « Ennemis (expérimental) » dans la fenêtre F8). Ce document
+explique ce qui manquait, ce que le mod construit en mémoire pour combler le manque, et ce qui
+reste fragile. La façon dont leur équipement, leurs quartz, leurs crafts et leurs liens sont
+donnés est dans [EQUIPEMENT-DES-PERSONNAGES.md](EQUIPEMENT-DES-PERSONNAGES.md).
 
 ## 1. Qui a quoi dans les données
 
@@ -16,9 +19,9 @@ combat, `alnpcNNN.dat`).
 | Xeno | 24 | `C_NPC023` | oui | possible |
 | Leonidas | 25 | `C_NPC024` | oui | possible |
 | Rufus | 26 | `C_NPC010` | oui | possible |
-| **McBurn** | **27** | `C_NPC071` | oui | **possible** |
+| **McBurn** | **27** | `C_NPC071` | oui | **fait** |
 | Bleublanc | 28 | `C_NPC048` | oui | possible |
-| **Duvalie** | **29** | `C_NPC073` | oui | **possible** |
+| **Duvalie** | **29** | `C_NPC073` | oui | **fait** |
 | Victor | 31 | `C_NPC029` | oui | possible |
 | Olivert | 33 | `C_NPC043` | non | terrain seulement |
 | Scarlet | 7002 | `C_NPC020` | oui | possible, il faut un id libre (34 à 43) |
@@ -32,27 +35,28 @@ combat, `alnpcNNN.dat`).
 Les ids 24 à 33 sont dans la plage des membres d'équipe (le code de sauvegarde gère 48
 personnages), comme Altina (22) et Crow (23). Les ids 34 à 43 sont libres.
 
-## 2. Ce qu'un personnage jouable a, et ce qui manque à McBurn et Duvalie
+## 2. Ce qui manquait, et ce que fait le mod
 
-Toutes les tables « de groupe » s'arrêtent à Crow (id 23) :
+Toutes les tables « de groupe » du jeu s'arrêtent à Crow (id 23). Le mod ajoute les fiches
+manquantes **en mémoire**, à chaque lancement, en copiant une fiche existante et en changeant ce
+qui doit changer. Aucun fichier du jeu n'est modifié.
 
-| Donnée | Fichier | McBurn / Duvalie |
-|---|---|---|
-| Fiche de combat du membre (modèle, script, croissance) | `t_status.tbl` `status_p` | absente, mais leur fiche de **boss** existe (`t_mons.tbl` `status`) |
-| Données de personnage | `t_chrdata.tbl` `CharData` | absentes |
-| Orbement (emplacements, coût) | `t_slot.tbl` | absent |
-| Liens (link abilities) | `t_linkab.tbl` | absents |
-| Crafts | `t_magic.tbl` | absents : leurs crafts n'existent qu'en version ennemie |
-| Arme | `t_item.tbl` | aucune arme prévue |
-| Portraits de menu | `I_CHR_0NN`, `I_CHR_BU_0NN`, `I_CHR_F_0NN` | absents |
-| Bandeaux et visages de combat | `I_BTLFN`, `I_BTLNN`, `I_BTLCBN`, `I_BTLCEN` | absents |
-| Icône de la barre d'action | `I_BTLSM071`, `I_BTLSM073` | présente |
+| Donnée | Fichier | Manque chez eux | Ce que fait le mod |
+|---|---|---|---|
+| Fiche de combat de membre | `t_status.tbl` `status_p` | oui (seulement une fiche de **boss**) | copie d'une fiche de membre (Crow pour McBurn, Laura pour Duvalie) avec leur modèle et leur script, clé `npc071p` / `npc073p` |
+| Données de personnage | `t_chrdata.tbl` | oui | copie (mêmes donneurs), numéro d'ordre unique |
+| Orbement (emplacements) | `t_slot.tbl`, `t_orb.tbl` | oui | copie, restrictions d'élément retirées |
+| Liens (link abilities) | `t_linkab.tbl` | oui | copie |
+| Crafts | `t_magic.tbl` | oui (actions ennemies seulement) | 9 crafts construits (section 2.2) |
+| Arme | `t_item.tbl` | oui | 2 armes construites (section 2.3) |
+| Portraits de menu et de combat | `I_CHR_0NN`… | oui | images livrées dans le pack de données (section 2.5) |
+| Animations de lien | leur script d'animation | oui | ajoutées au chargement (section 2.6) |
+| Attaque de terrain | leur script d'animation | oui | leur attaque de combat jouée sur le terrain |
 
 ### 2.1 La fiche de combat
 
 Le jeu charge `t_status.tbl` puis `t_mons.tbl` avec le même chargeur (`0x51EDB0`, appelé deux
-fois par `0x515450`) dans un seul objet, `[game + 0x108318]` (le même que la table de portée
-des attaques de terrain) :
+fois par `0x515450`) dans un seul objet, `[game + 0x108318]` :
 
 | Offset | Contenu |
 |---|---|
@@ -60,11 +64,12 @@ des attaques de terrain) :
 | `+0x28` / `+0x2C` | `weapon_attribute`, `0x28` octets (la portée de l'attaque de terrain) |
 | `+0x40` / `+0x44` | correspondance **id de personnage → nom de fiche**, `{u16 id, nom}` de 8 octets |
 
-Les fiches des membres portent un `p` final (`npc070p` pour Altina, `ply000p` pour Rean), celles
-des boss n'en ont pas (`npc070` pour Altina en ennemie). La fonction `0x51C700` cherche l'id dans
-la correspondance puis la fiche par son nom. Ses **7 appels vérifient tous le cas « absente »** :
-sans fiche, le personnage est ignoré (message `0x8EF13C` dans le journal interne), le jeu ne
-plante pas à cet endroit.
+Les fiches des membres portent un `p` final (`ply000p` pour Rean), celles des boss n'en ont
+pas. La fonction `0x51C700` cherche l'id dans la correspondance, puis la fiche par son nom.
+
+Mon premier essai reliait leur id à leur fiche de **boss** : le combat plantait (`0x447E8C`),
+car une fiche de boss est du côté 2 (les ennemis). Une copie de fiche de membre (côté 1) avec
+leur modèle (`C_NPC071`) et leur script (`npc071`) a réglé le problème.
 
 Les chaînes du jeu sont des pointeurs dont le bit 0 veut dire « pas à moi, ne pas libérer »
 (les lecteurs font `p - (p & 1)`). Le mod s'en sert pour ajouter ses propres noms sans que le
@@ -72,115 +77,103 @@ jeu tente de les libérer.
 
 ### 2.2 Les crafts
 
-Les crafts de McBurn et Duvalie sont dans la table d'actions de leur IA :
+Leurs actions de boss utilisent **les mêmes noms de fonctions** que les crafts de groupe
+(`AniBtlCraft00`…) : une fiche `t_magic` qui nomme leur animation suffit. Chaque craft est la
+copie d'un craft de groupe **de même forme**, puis renommé et ajusté (puissance, CP, effet,
+déséquilibre). Noms et effets d'après leurs actions de boss et Trails into Reverie.
 
-- McBurn (`alnpc071.dat`) : `AniBtlCraft00` Flames of Judgment, `AniBtlCraft01` Hellhounds,
-  `AniBtlSCraft00` Incandescent Hellfire ;
-- Duvalie (`alnpc073.dat`) : `AniBtlCraft00` Flame Brand, `AniBtlCraft01` Ice Brand,
-  `AniBtlCraft02` Lightning Brand.
+| Personnage | Crafts | Fiches de base |
+|---|---|---|
+| McBurn | Flames of Judgment, Hellhounds, S-craft Incandescent Hellfire | Blue Lullaby (zone à placer), Ethereal Edge (ligne), Ragna Bringer |
+| Duvalie | Flame / Glacial / Storm Brand, Swift Slash, Bladelord Specter, S-craft Prism Caliber | Flame Impact (zone), Arc Slash (ligne), Armor Breaker (une cible), Ragna Bringer |
 
-Ce sont **les mêmes noms de fonctions** que ceux des crafts de groupe de `t_magic.tbl` (Maser
-Arm d'Altina = `AniBtlCraft00`). Il faudra donc créer en mémoire des fiches `t_magic` pour eux,
-remplies à partir de leurs actions ennemies.
+Une leçon apprise deux fois (Hellhounds, puis Swift Slash) : une ligne copiée sur un craft en
+zone **n'a pas de portée** en combat. Écrire les champs de forme ne suffit pas, d'autres champs
+de la fiche en dépendent. La base doit déjà avoir la bonne forme.
 
-### 2.3 Les portraits (constaté en jeu, essai 1)
+Disposition d'une fiche (`0x50` octets) : `+0` id, `+2` personnage, `+0x10` nom, `+0x14`
+description, `+0x1C` catégorie (30 craft, 31 S-craft), `+0x20` puissance, `+0x2C` chance,
+`+0x30` tours, `+0x38` forme / portée / zone, `+0x3C` effet, `+0x40` CP, `+0x44` fonction
+d'animation, `+0x49` déséquilibre. Codes d'effet : 11 scellé, 14 sommeil, 15 brûlure, 16 gel,
+17 pétrification, 45 aucun.
 
-McBurn et Duvalie apparaissent dans l'équipe, mais sans image dans le menu de formation ni
-dans la colonne des 4 combattants. Ce qui se passe :
+### 2.3 Les armes
 
-- les noms des paquets sont fabriqués à partir de l'id : `I_CHR_%03d` (`0x4DFE80`, portrait),
-  `I_CHR_BU_%03d` (`0x4DFDB0`, buste), `I_CHR_F_%03d` (`0x578C50`, visage). `I_CHR_027` et
-  `I_CHR_029` n'existent pas ;
-- chaque paquet contient une image au nom interne (`ch22.png`, `chbu22.png`, `chf_22.png`) ;
-- l'interface déclare ces images une par une dans une grande fonction d'initialisation
-  (`0x698260`) : `chf_00` à `chf_47` en 256 × 256, codés en dur, **sans 27 ni 29** ;
-- les visages de dialogue `avfNNNV` sont « id du personnage + variante » (`avf0071` = Fie,
-  variante 1), pas des numéros de modèle : McBurn et Duvalie n'en ont pas.
+`t_item` se lit par un index direct (`[table + 0x28 + id × 4]`, `0x519A10`). Une copie de fiche
+(`0x64` octets : `+0x14` id, `+0x16` personnage, `+0x24` nom, `+0x28` description) y est
+ajoutée : **Stahlritter Blade** (2400, comme Bakuya de Rixia) pour Duvalie, **Gehenna Ember**
+(2401, comme Purity Fist d'Angelica) pour McBurn.
 
-**Aucune image de McBurn ou Duvalie n'existe au format des menus.** Les seules images d'eux
-dans le jeu : `I_NOTE_NPC071` / `I_NOTE_NPC073` (portrait du carnet), `I_SVIS071` /
-`I_SVIS073` (grande illustration), `I_BTLSM071` / `I_BTLSM073` (icône de la barre d'action).
+### 2.4 Modèle et attaque de terrain
 
-Pistes, de la plus simple à la plus complète :
+- **Tenue de Duvalie** : le terrain utilise la **première** fiche `t_name` d'un id, ce qui
+  donnait à Duvalie sa tenue civile (`C_NPC073_C00`) alors que ses clips sont faits pour son
+  armure. Le mod fait pointer cette fiche sur `C_NPC073`, comme en combat. C'est appliqué à la
+  création de l'acteur : après une mise à jour, réapplique la formation (F8).
+- **Attaque de terrain** : comme pour Crow (voir [ATTAQUES-DE-TERRAIN.md](ATTAQUES-DE-TERRAIN.md)),
+  leur attaque de combat est jouée sur le terrain, précédée des chargements d'effets de leur
+  `Init`.
 
-1. emprunter le portrait d'un autre personnage (simple, mais faux visage) ;
-2. leur portrait du carnet : charger `I_NOTE_NPC071` à la place de `I_CHR_027` et déclarer
-   l'image correspondante dans le registre de l'interface (en mémoire), au risque d'un cadrage
-   imparfait ;
-3. des images faites exprès, livrées avec le mod et chargées à la place (format `.phyre`
-   compressé de Falcom à produire).
+### 2.5 Les portraits : le pack de données
 
-### 2.4 Fabriquer des images (option 3)
+Aucune image de McBurn ou Duvalie n'existe au format des menus (`I_CHR_0NN`, `I_CHR_BU_0NN`,
+`I_CHR_F_0NN`, bandeaux et visages de combat). J'ai fait 14 paquets à partir de Trails into
+Reverie (McBurn = `C034`, Duvalie = `C035`, textures BC7 dans `assets.pka`, LZ4), avec les
+paquets de Crow comme modèles.
 
-- **Paquet `.pkg`** : `u32 0`, `u32 n`, puis `n` entrées de `0x50` octets (nom sur `0x40`, taille
-  finale, taille stockée, position, drapeaux). Drapeau 1 = compressé, 2 = somme de contrôle de
-  4 octets en tête. Le lecteur (`0x41AD80`) accepte une entrée **sans compression** (drapeau 0) :
-  pas besoin d'écrire un compresseur.
-- **Compression** (`0x41AA50`) : en-tête `u32 taille finale, u32 taille compressée, u32
-  marqueur`. Un octet différent du marqueur est copié ; `marqueur, marqueur` donne le marqueur ;
-  `marqueur, d, n` recopie `n` octets situés `d` octets en arrière (`d - 1` si `d` dépasse le
-  marqueur).
-- **Texture** (`.phyre`, PhyreEngine) : un en-tête (2657 octets pour `ch23`) puis les pixels
-  bruts, **de bas en haut**. Largeur et hauteur (`u32`, non alignés) suivent le chemin de
-  l'image. `I_CHR` et `I_CHR_BU` : 1024 × 1024 RGBA sans mipmap ; `I_CHR_F` : 256 × 256 RGBA,
-  une **planche** de vignettes (visages à plusieurs tailles, nom, icônes) ; portraits du carnet :
-  256 × 256 ARGB avec mipmaps.
-- Les noms internes de Crow (`ch23`, `chbu23`, `chf_23`) ont la même longueur que ceux de
-  McBurn (`ch27`…) : ses fichiers servent de modèle, renommés à longueur égale, pixels remplacés.
-- Les seules images de McBurn et Duvalie sont leur portrait du carnet (buste 256 px sur fond
-  hexagonal) ; `I_SVIS071` est un décor, pas un portrait. Pour un beau résultat, il faut des
-  images sources fournies à part.
-- Ces images viennent du jeu ou d'ailleurs : **jamais dans le dépôt public** (voir 2.5 pour le
-  pack de données). Les paquets sont
-  fabriqués sur la machine du joueur, à partir de ses propres fichiers.
-
-### 2.5 Ce qui est fait (branche `dev`)
-
-- **Fiche de combat** : id relié à leur fiche de boss (`npc071`, `npc073`).
-- **Orbement, données de personnage, liens** : copies des fiches de Crow (McBurn) et de Laura
-  (Duvalie), avec un numéro d'ordre unique.
-- **Master quartz** : Vermillion (McBurn), Murakumo (Duvalie).
-- **Crafts** : créés dans la table des crafts à partir de crafts de groupe de même nature, avec
-  leur propre animation. McBurn : Flames of Judgment, Hellhounds, S-craft Incandescent Hellfire.
-  Duvalie : Flame / Glacial / Storm Brand, Swift Slash, Bladelord Specter, S-craft Prism Caliber.
-  Noms et effets d'après leurs actions de boss et Trails into Reverie. Codes d'effet : 11 scellé,
-  14 sommeil, 15 brûlure, 16 gel, 17 pétrification, 45 aucun.
-- **Armes** : `t_item` se lit par un index direct (`[table + 0x28 + id × 4]`, `0x519A10`). Une
-  copie de fiche (0x64 octets : `+0x14` id, `+0x16` personnage, `+0x24` nom, `+0x28`
-  description) y est ajoutée : Stahlritter Blade (2400, comme Bakuya de Rixia) pour Duvalie,
-  Gehenna Ember (2401, comme Purity Fist d'Angelica) pour McBurn. Un emplacement d'arme vide
-  reçoit celle du kit.
-- **Images** : 14 paquets faits à partir de Trails into Reverie (McBurn = `C034`, Duvalie =
-  `C035` : portrait de statut, planche de visages, visages, bustes et yeux de combat, en BC7
-  dans `assets.pka`, LZ4) et des paquets de Crow comme modèles (`installer/portraits.cpp` :
-  décodeur BC7 dont les tables de partition ont été mesurées sur un décodeur de référence).
+- **Paquet `.pkg`** : `u32 0`, `u32 n`, puis `n` entrées de `0x50` octets (nom, taille finale,
+  taille stockée, position, drapeaux). Le lecteur (`0x41AD80`) accepte une entrée **sans
+  compression**.
+- **Texture** (`.phyre`) : un en-tête puis les pixels bruts, de bas en haut. `I_CHR` et
+  `I_CHR_BU` : 1024 × 1024 ; `I_CHR_F` : 256 × 256, une planche de visages à plusieurs tailles.
 - **Pack de données** `CS2FreeParty.pak` (`installer/pack.h`) : fichiers compressés en LZMS
-  (API de compression de Windows, `cabinet.dll`, chargée à l'exécution), chacun avec son chemin
-  dans le jeu. Fabriqué une fois par `CS2FreeParty-Setup.exe /makepack "<jeu>" "<sortie>"` sur
-  une machine qui a Reverie, posé en `assets/CS2FreeParty.pak` (non versionné) et embarqué par
-  `build.bat` s'il existe. À l'installation, il est déposé à côté de la DLL et ses fichiers
-  sont extraits dans le jeu, sous de nouveaux noms : le joueur n'a pas besoin de Reverie. La
-  désinstallation retire le pack et les paquets (seulement s'ils sont non compressés, ceux du
-  jeu l'étant tous).
-- **Sauvegardes** : une partie sauvegardée avec leurs armes ou leurs crafts contient des ids
-  que seule la branche `dev` connaît.
+  (API de compression de Windows, `cabinet.dll` chargée à l'exécution, pour que l'installateur
+  démarre encore sous Windows 7), chacun avec son chemin dans le jeu. Fabriqué une fois par
+  `CS2FreeParty-Setup.exe /makepack "<jeu>" "<sortie>"` sur une machine qui a Reverie
+  (`installer/portraits.cpp` : lecteur de Reverie et décodeur BC7 en C++), posé en
+  `assets/CS2FreeParty.pak` (non versionné) et embarqué par `build.bat` s'il existe.
+- **À l'installation**, le pack est déposé à côté de la DLL et ses fichiers sont extraits dans
+  le jeu sous de **nouveaux noms** : le joueur n'a pas besoin de Reverie. La désinstallation les
+  retire.
 
-## 3. Étapes prévues
+Ces images viennent des jeux de Falcom : elles ne sont jamais dans le dépôt public, seulement
+dans l'installateur des releases.
 
-1. **(cette version)** McBurn et Duvalie sélectionnables dans F8 (groupe « Ennemis »), stats
-   copiées sur Rean, et leur id relié à leur **fiche de boss** (`npc071`, `npc073`). Le but est de
-   voir ce que fait le jeu : modèle sur le terrain, menus, entrée en combat.
-2. Une vraie fiche de membre (`npc071p`) : copie de celle de Crow avec leur modèle et leur
-   script, pour ne pas hériter des réglages de boss.
-3. Leurs crafts, ajoutés à la table `t_magic` en mémoire.
-4. Orbement, données de personnage et liens : copies de fiches existantes.
-5. Images manquantes : rediriger vers des images existantes, sans toucher aux fichiers du jeu.
-6. Une attaque de terrain, comme pour Altina et Crow.
+### 2.6 Les animations de lien
 
-## 4. Protocole de test
+Leurs scripts (de boss) n'ont aucune animation de lien (`AniBtlLinkChase`, `AniBtlLinkRush`…) :
+les liens marchaient (l'EXP de lien est gagnée) mais n'avaient rien à jouer. Le mod intercepte
+le chargeur de scripts d'animation du jeu (`0x5009A0`, `LoadAniScript`, thiscall, `ret 8`),
+utilisé sur le terrain et en combat, une copie par acteur. Sur chaque copie de `npc071` ou
+`npc073` :
 
-- **Copie de ta sauvegarde** avant de commencer, et ne sauvegarde pas par-dessus pendant les
-  tests : une sauvegarde avec McBurn dans l'équipe pourrait ne plus se charger avec `main`.
-- `GameDebugLog=1` dans le `.ini` pendant les tests (journal interne du jeu, utile ici).
-- Dans l'ordre : sélection dans F8, terrain, menu de formation, menu de statut, un combat.
-- Après un plantage : `CS2FreeParty.log` contient l'adresse, c'est ce qu'il me faut.
+- les noms de fonctions de test inutilisées (`AniWait_Test1`, `AniBtlSCraft00_MotisionTest`…)
+  sont réécrits sur place : la table des noms contient des positions sur 16 bits, donc les
+  nouveaux noms doivent tenir dans les anciennes chaînes (rangés au premier emplacement libre,
+  les plus longs d'abord) ;
+- les 5 fonctions de lien de Crow **sans saut** (début d'assaut, assaut, rafale, coup final,
+  voix) sont recopiées, avec leur propre voix d'attaque ;
+- **poursuite** et **dégâts d'assaut** pointent vers leur propre code (leur attaque ; les dégâts
+  de l'attaque de McBurn, ceux de Swift Slash pour Duvalie). Les versions de Crow contiennent des
+  sauts, et les sauts sont des **positions absolues dans leur propre fichier** : recopiés tels
+  quels, ils envoyaient le script de Duvalie à l'adresse 1 pendant un assaut (plantage).
+
+## 3. Limites connues
+
+- **Nouveau, peu testé** : combats, crafts, arts, liens et attaque de terrain ont été vérifiés
+  un par un, pas sur une partie entière. Les deux dernières corrections (plantage de l'assaut,
+  portée de Swift Slash) sont les moins testées.
+- **Sauvegardes** : une sauvegarde qui contient leurs armes (2400, 2401) ou leurs crafts (660
+  et plus) contient des ids que seul le mod connaît. Garde une sauvegarde d'avant leur arrivée
+  si tu comptes désinstaller.
+- **Cinématiques** : l'histoire ne les attend jamais. Comme pour tout personnage, le mod donne
+  la main au leader prévu par l'histoire pendant les scènes.
+- **Tenue de Duvalie** : réapplique la formation (F8) après une mise à jour, comme expliqué en
+  2.4.
+
+## 4. Si tu les testes
+
+- **Copie ta sauvegarde** avant.
+- `GameDebugLog=1` dans le `.ini` (journal interne du jeu) aide beaucoup.
+- Après un plantage : `CS2FreeParty.log` contient l'adresse et les registres, c'est ce qu'il me
+  faut.

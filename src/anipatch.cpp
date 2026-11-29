@@ -222,7 +222,7 @@ bool PatchAltina(const Script& live) {
 // block of his Init (weapon C_EQU528, BT1 pack, effect 129); his attack effect (slot 130) is
 // already loaded on the field.
 // Characters with no field attack but a battle attack and an unused AniBtl_AttackTest slot
-// (Crow, and McBurn / Duvalie on the dev branch): Clotilde's field attack with their battle
+// (Crow, McBurn, Duvalie): Clotilde's field attack with their battle
 // clip and voice, and the battle part of their Init as Ani_BT1_Load.
 bool PatchBattleAttack(const Script& live, const char* script) {
   Bytes disk, crowDisk;
@@ -604,8 +604,8 @@ const char* FieldAttackScript(uint16_t id) {
     case 19: return "npc016";  // Clotilde
     case 22: return "npc070";  // Altina
     case 23: return "npc018";  // Crow
-    case 27: return "npc071";  // McBurn (dev)
-    case 29: return "npc073";  // Duvalie (dev)
+    case 27: return "npc071";  // McBurn
+    case 29: return "npc073";  // Duvalie
   }
   return nullptr;
 }

@@ -51,7 +51,8 @@ Copy made by `0x56F440` from the live data (loop `0x56F9F0`, 48 characters).
 
 Characters (`t_name.tbl`): 0 Rean, 1 Alisa, 2 Elliot, 3 Laura, 4 Machias, 5 Emma, 6 Jusis,
 7 Fie, 8 Gaius, 9 Millium, 11 Sara, 12 Angelica, 13 Towa, 14 Sharon, 15 Claire, 16 Toval,
-17 Elise, 18 Alfin, 19 Clotilde, 20 Lloyd, 21 Rixia, 22 Altina, 23 Crow.
+17 Elise, 18 Alfin, 19 Clotilde, 20 Lloyd, 21 Rixia, 22 Altina, 23 Crow, 27 McBurn, 29 Duvalie
+(bosses: the mod builds their party data, see [ENEMY-CHARACTERS.md](ENEMY-CHARACTERS.md)).
 
 Items (`t_item.tbl`): weapons per character in categories `0x8C`-`0xA3` (the item's
 "character" field = id above), armors `0xBE` (400 = Reinforced Vest), boots `0xBF`
@@ -118,3 +119,43 @@ Clotilde: her `Init` only loads her battle package, weapon and effects 130/129 i
 field the attack fails with "play_effect(130): not effect data". Altina: `AniFieldAttack` with
 no animation; her mecha (`C_NPC079`, actor id 71 attached through `+0x984`) has no script loaded
 on the field (`slot+0x64 = 0`). What the mod does about it: see [FIELD-ATTACKS.md](FIELD-ATTACKS.md).
+
+## Data tables in memory (v1.0.0)
+
+The game loads its `.tbl` files into objects whose pointers follow each other in the main
+object. The mod adds records to them in memory (McBurn, Duvalie), never on disk.
+
+| Pointer (object) | Table | Content |
+|---|---|---|
+| `+0x1082E8` | `t_item` | direct index `[+0x28 + id x 4]` (`0x519A10`); `0x64`-byte records: `+0x14` id, `+0x16` character, `+0x24` name, `+0x28` description |
+| `+0x1082EC` | `t_magic` | `+0x20` / `+0x24`, `0x50`-byte records (layout in [ENEMY-CHARACTERS.md](ENEMY-CHARACTERS.md)) |
+| `+0x108308` | `t_name` | `0x34`-byte records: `+4` name, `+8` model, `+0x10` animation script; the **first** record of an id is the one used |
+| `+0x108314` | `t_chrdata` | `0x18`-byte records |
+| `+0x108318` | `t_status` + `t_mons` | battle records by name, reach, id → name map |
+| `+0x108328` | `t_orb` | `BaseList` at `+0x20` (`0x14` bytes: id, line count, 8 element restrictions, 1 earth to 7 mirage), `OrbLineList` at `+0x28` (id, line, slots, ended by `0xFFFF`) |
+| `+0x108330` | `t_linkab` | `0x10`-byte records |
+| `+0x108360` | `t_slot` | `0x16`-byte records |
+
+## Per-character data (v1.0.0)
+
+| Offset (object) | Content |
+|---|---|
+| `+0x183804 + id×0x10` | equipment |
+| `+0x1846A4 + id×0x12` | orbment: master quartz + 8 quartz (`9999` = empty) |
+| `+0x183B04 + id×8` / `+0x183C84 + id×8` | crafts shown in battle / learned (dynamic arrays) |
+| `+0x183E04 + id×8` | arts list, rebuilt by `0x5960E0(id)` (thiscall on `0x533630()` = object `+0x1837E8`) |
+| `+0x183F84 + (id×9 + slot)×2` | slot levels (slot 0 = master quartz; the mod's "quartz given" marker) |
+
+Scene instructions (`data/scripts/scena/dat_us`): `65 00 u32` add an item, `66 03 character
+quartz position 01` equip a quartz (position = rank along `OrbLineList`, not a slot number),
+`66 06` slot level, `5C 00 character craft` learn a craft.
+
+## Animation script loader (v1.0.0)
+
+`0x5009A0` `LoadAniScript(name, flag)`: thiscall on the actor, `ret 8`, prologue
+`55 8B EC 83 EC 48`. One copy of the script per actor, in the holder at `actor + 0x4B4`
+(data at `+0xB4`); 19 callers, battle included. **Hooked by the mod** (6 bytes moved to a
+trampoline) to add link animations to McBurn's and Duvalie's copies after loading.
+
+Name table entries are 16-bit offsets into the script: a function can be renamed only within
+the script's own strings (unused test function names give the room).

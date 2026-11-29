@@ -4,7 +4,8 @@
 
 Ce document raconte comment le mod donne une attaque de terrain (le coup que l'on porte en se
 promenant, avant un combat) à des personnages qui n'en ont pas dans le jeu : **Clotilde**,
-**Altina** et **Crow**. Il couvre aussi les impasses, les fausses pistes et la façon dont j'ai
+**Altina** et **Crow** (et, depuis la v1.0.0, **McBurn** et **Duvalie**, voir la fin de la
+section 5). Il couvre aussi les impasses, les fausses pistes et la façon dont j'ai
 fini par **reproduire des comportements du moteur** au lieu de les obtenir « gratuitement ».
 
 Les adresses sont celles de `ed8_2_PC_US.exe` (version Steam, md5
@@ -283,6 +284,13 @@ Crow (`npc018`) n'a **aucune** fonction `AniFieldAttack`, ni clip `FIELD_ATTACK`
   n'a pas de clip `FIELD_ATTACK`, mais il a `BTL_ATTACK` dans son paquet de combat. Je
   remplace le nom du clip : **l'animation apparaît.**
 - `Ani_BT1_Load` = le bloc « combat » de son `Init` (arme `C_EQU528`, paquet BT1, effets).
+
+**McBurn et Duvalie** (`npc071`, `npc073`, voir [PERSONNAGES-ENNEMIS.md](PERSONNAGES-ENNEMIS.md))
+sont dans la même situation que Crow et ont le même traitement (`PatchBattleAttack` dans
+`src/anipatch.cpp`) : leur attaque de combat jouée sur le terrain, à la place d'une fonction de
+test inutilisée. Une différence : leur attaque joue des effets que leur `Init` ne charge qu'en
+combat, donc les chargements d'effets `27 0A FE FF` de leur `Init` sont placés en tête du corps ;
+sans eux, le coup n'avait aucun effet visuel.
 
 ---
 
