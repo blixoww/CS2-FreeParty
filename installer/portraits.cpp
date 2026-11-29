@@ -320,6 +320,24 @@ void PasteCenter(Img* dst, const Img& src, int x0, int y0, int x1, int y1) {
   Over(dst, im, x0 + (x1 - x0 - im.w) / 2, y0 + (y1 - y0 - im.h) / 2);
 }
 
+// A face as the game's face sheets have it (Crow's as the reference): head about headPx tall,
+// hair at the top of the box, cut from the full-size status art. Reverie's small face icons,
+// used before, were framed too tight (the head too big in the field's party display) and soft.
+// The measures are for the status art brought to 1024 x 1024 (head about 140 px tall there).
+Img FaceFrom(const Img& st, int bw, int bh, double headPx) {
+  int x0, y0, x1, y1;
+  if (!AlphaBox(st, 32, &x0, &y0, &x1, &y1)) return Img(bw, bh);
+  const double kx = st.w / 1024.0, ky = st.h / 1024.0, s = headPx / 140.0;
+  int bx0 = st.w, bx1 = -1;  // head's centre: the band 40 to 80 px under the top
+  for (int y = y0 + static_cast<int>(40 * ky); y < std::min(st.h, y0 + static_cast<int>(80 * ky)); ++y)
+    for (int x = 0; x < st.w; ++x)
+      if (st.at(x, y)[3] > 32) { bx0 = std::min(bx0, x); bx1 = std::max(bx1, x); }
+  const int hx = bx1 >= 0 ? (bx0 + bx1 + 1) / 2 : (x0 + x1) / 2;
+  const int cw = static_cast<int>(bw / s * kx + 0.5), ch = static_cast<int>(bh / s * ky + 0.5);
+  const int cy = y0 - static_cast<int>(0.03 * ch);
+  return Resize(Crop(st, hx - cw / 2, cy, hx - cw / 2 + cw, cy + ch), bw, bh);
+}
+
 // src covering the box on a dark background, cut to an ellipse or a rounded rectangle.
 Img Masked(const Img& src, int w, int h, bool ellipse) {
   Img im = Fit(src, w, h, true);
@@ -841,7 +859,7 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
     img["CHR_BU"] = bust;
 
     Img sheet(256, 256);
-    Img big = Crop(fc, 817, 2, 1019, 159), face = Crop(fc, 165, 3, 315, 123), small = Crop(fc, 414, 86, 500, 138);
+    Img big = Crop(fc, 817, 2, 1019, 159), small = Crop(fc, 414, 86, 500, 138);
     const int ut = std::max(0, top - 40);
     Img upper = Crop(st, hx - 260, ut, hx + 260, ut + 1040);
     Over(&sheet, Masked(big, 174, 127, true), 4, 30);
@@ -849,8 +867,8 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
     PasteCenter(&sheet, small, 193, 129, 223, 159);
     const uint8_t gold1[3] = {245, 232, 190}, gold2[3] = {190, 160, 100}, brown[3] = {40, 35, 30};
     PasteCenter(&sheet, RotateCW(TextImage(name, 22, gold1, gold2, brown, false, 2)), 228, 132, 254, 254);
-    PasteCenter(&sheet, face, 2, 163, 109, 255);
-    PasteCenter(&sheet, face, 136, 174, 206, 242);
+    Over(&sheet, FaceFrom(st, 107, 92, 70), 2, 163);
+    Over(&sheet, FaceFrom(st, 70, 68, 45), 136, 174);
     img["CHR_F"] = sheet;
 
     img["BTLFN"] = btlfc;

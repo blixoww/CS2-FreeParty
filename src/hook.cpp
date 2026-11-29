@@ -29,6 +29,9 @@ bool g_installed = false;
 game::Party g_preload;  // main thread only
 
 void __fastcall SyncHook(void* field, void* edx) {
+  // Field model fixes (Duvalie's outfit) before the actors are made: loading a save right after
+  // the game starts creates them before the mod's first tick.
+  game::EnsureModelFixes();
   game::WithPartyExtended(g_preload, [&] { g_original(field, edx); });
   PROCESS_MEMORY_COUNTERS pmc = {sizeof(pmc)};
   K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));

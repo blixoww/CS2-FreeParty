@@ -554,6 +554,7 @@ int EnsureEnemyWeapons() {
 
 int EnsureModelFixes() {
   constexpr size_t kRec = 0x34;
+  if (!Ready() || !Readable(Obj() + 0x108308, 4)) return -1;
   auto* table = *reinterpret_cast<uint8_t**>(Obj() + 0x108308);
   if (!table || !Readable(table + 0x20, 8)) return -1;
   const uint32_t n = *reinterpret_cast<uint32_t*>(table + 0x20) & 0x7FFFFFFF;
