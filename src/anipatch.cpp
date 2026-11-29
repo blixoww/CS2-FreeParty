@@ -354,30 +354,57 @@ void TickMecha(void* altina) {
     m[2] = a[2] - cosf(r[1]);
     for (int off : {0xEC, 0xD0C, 0xD2C}) memcpy(mecha + off, r, sizeof(r));
   };
+  // Attack start and restart. Spamming the attack restarts AniFieldAttack while it runs: the
+  // function index does not change, but the script position (slot 0 + 0x68) goes back. While
+  // Altina is in the attack state (0x66), a smaller position than the last one = new attack.
+  // (Calls such as ShowEquip leave the function for a moment: only positions read while in
+  // AniFieldAttack are compared, and the record is reset only when the attack state ends.)
+  constexpr uint32_t kNone = 0xFFFFFFFF;
+  static uint32_t s_attackPc = kNone;
+  static bool s_pending = false;
+  static float s_blowPos[3] = {};
+  auto* alt = static_cast<uint8_t*>(altina);
+  auto* slot0 = alt + 0x4B8;
+  const uint16_t state = *reinterpret_cast<uint16_t*>(alt + 0x998);
+  const uint32_t fn = *reinterpret_cast<uint32_t*>(slot0 + 0x74);
+  const uint32_t pc = *reinterpret_cast<uint32_t*>(slot0 + 0x68);
+  const bool attacking =
+      static_cast<int>(fn) == FunctionIndex(*reinterpret_cast<void**>(slot0 + 0x64), "AniFieldAttack");
+  if (state != 0x66) {
+    s_attackPc = kNone;
+    s_pending = false;
+  } else if (attacking) {
+    if (s_attackPc == kNone || pc < s_attackPc) s_pending = true;
+    s_attackPc = pc;
+  }
+
   if (*flags & 0x80) {
     s_visibleSince = 0;
     placeBehind();
     return;
   }
-  // Made visible by Altina's attack: its own blow runs in parallel (its own animation slot),
-  // then it is hidden again after 1.1 s. A new attack while it is still visible replays the
-  // blow and restarts the delay (only then is Altina's current function looked at).
-  static uint32_t s_lastFn = 0xFFFFFFFF;
-  auto* slot0 = static_cast<uint8_t*>(altina) + 0x4B8;
-  uint32_t fn = *reinterpret_cast<uint32_t*>(slot0 + 0x74);
-  // (Ignored during the first 0.4 s: the attack that just made it visible starts right after,
-  // and replaying at once cut the mecha's blow.)
-  bool newAttack = s_visibleSince && GetTickCount() - s_visibleSince > 400 && fn != s_lastFn &&
-                   static_cast<int>(fn) == FunctionIndex(*reinterpret_cast<void**>(slot0 + 0x64), "AniFieldAttack");
-  s_lastFn = fn;
-  if (!s_visibleSince || newAttack) {
-    placeBehind();  // Altina turns towards the enemy right before attacking
+  const auto* a = reinterpret_cast<const float*>(alt + 0xDC);
+  if (s_pending) {
+    // Made visible by the attack (or the attack restarted while it was visible): back behind
+    // Altina, facing the target, and its own blow in its own animation slot.
+    s_pending = false;
+    placeBehind();
+    memcpy(s_blowPos, a, sizeof(s_blowPos));
     s_visibleSince = GetTickCount() | 1;
     bool ok = game::RunActorAni(mecha, "AniBtlAttack", 0);
     Log("mecha: blow %s", ok ? "played" : "failed");
-  } else if (GetTickCount() - s_visibleSince > 1100) {
-    *flags |= 0x80 | 0x20;
-    s_visibleSince = 0;
+  } else if (!s_visibleSince) {
+    s_visibleSince = GetTickCount() | 1;  // shown without an attack seen: just hidden later
+    memcpy(s_blowPos, a, sizeof(s_blowPos));
+  } else {
+    // Hidden 1.1 s after its blow, or as soon as Altina runs off once the attack is over (it
+    // would otherwise stand in her way).
+    const float dx = a[0] - s_blowPos[0], dz = a[2] - s_blowPos[2];
+    const bool leftIt = state != 0x66 && dx * dx + dz * dz > 2.5f * 2.5f;
+    if (leftIt || GetTickCount() - s_visibleSince > 1100) {
+      *flags |= 0x80 | 0x20;
+      s_visibleSince = 0;
+    }
   }
 }
 
