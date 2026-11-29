@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/lang.h"
 #include "resource.h"
 
 #ifndef RRF_SUBKEY_WOW6464KEY
@@ -24,7 +25,7 @@
 
 namespace {
 
-const wchar_t kTitle[] = L"CS2 Free Party - Installation";
+const wchar_t* Title() { return Tr(L"CS2 Free Party - Setup", L"CS2 Free Party - Installation"); }
 const wchar_t kGameExe[] = L"ed8_2_PC_US.exe";
 const wchar_t kDllName[] = L"xinput9_1_0.dll";
 const wchar_t kIniName[] = L"CS2FreeParty.ini";
@@ -32,10 +33,11 @@ const char kMarker[] = "CS2FreeParty-mod-marker";
 const char kKnownMd5[] = "a970b1eeabfde716156db0dab17d7ef3";
 const wchar_t kSteamAppId[] = L"748490";
 
-enum { IDC_PICK = 10, IDC_INSTALL, IDC_UNINSTALL };
+enum { IDC_PICK = 10, IDC_INSTALL, IDC_UNINSTALL, IDC_LANG };
 
-HWND g_wnd, g_btnInstall, g_btnUninstall;
+HWND g_wnd, g_btnInstall, g_btnUninstall, g_btnPick, g_cbLang;
 
+bool g_writeLang = false;  // the language was chosen (window or /lang): store it in the mod settings
 std::wstring g_gameDir;  // folder that contains bin\Win32\ed8_2_PC_US.exe
 double g_scale = 1.0;
 
@@ -239,6 +241,7 @@ Result DoInstall(const std::wstring& game) {
   if (!WriteResource(IDR_MOD_DLL, dll))
     return GetLastError() == ERROR_ACCESS_DENIED ? kAccessDenied : kFailed;
   if (!FileExists(ini)) WriteResource(IDR_MOD_INI, ini);  // never overwrite the player's presets
+  if (g_writeLang) WritePrivateProfileStringW(L"General", L"Language", LangCode(CurrentLang()), ini.c_str());
   DeleteFileW((bin + L"\\CS2FreeParty.running").c_str());
   return kOk;
 }
@@ -325,18 +328,21 @@ void SetStatus(const std::wstring& s, COLORREF c = kMuted) {
 void RefreshUi() {
   bool found = IsGameDir(g_gameDir);
   bool installed = found && InstalledIn(g_gameDir);
-  g_pathText = found ? g_gameDir : L"Je n'ai pas trouvé le jeu tout seul : clique sur « Choisir le dossier… ».";
-  SetWindowTextW(g_btnInstall, installed ? L"METTRE À JOUR" : L"INSTALLER");
+  g_pathText = found ? g_gameDir
+                     : Tr(L"I could not find the game by myself: click \"Choose the folder…\".",
+                          L"Je n'ai pas trouvé le jeu tout seul : clique sur « Choisir le dossier… ».");
+  SetWindowTextW(g_btnInstall, installed ? Tr(L"UPDATE", L"METTRE À JOUR") : Tr(L"INSTALL", L"INSTALLER"));
   EnableWindow(g_btnInstall, found);
   EnableWindow(g_btnUninstall, installed);
   if (g_statusText.empty() || g_statusColor == kMuted)
-    SetStatus(!found ? L"" : installed ? L"Le mod est installé." : L"Prêt à installer.");
+    SetStatus(!found ? L"" : installed ? Tr(L"The mod is installed.", L"Le mod est installé.")
+                                       : Tr(L"Ready to install.", L"Prêt à installer."));
   Invalidate();
 }
 
 bool WaitGameClosed() {
   while (GameRunning()) {
-    if (MessageBoxW(g_wnd, L"Le jeu est ouvert. Ferme-le, puis clique sur OK.", kTitle,
+    if (MessageBoxW(g_wnd, Tr(L"The game is running. Close it, then click OK.", L"Le jeu est ouvert. Ferme-le, puis clique sur OK."), Title(),
                     MB_OKCANCEL | MB_ICONINFORMATION) != IDOK)
       return false;
   }
@@ -346,35 +352,46 @@ bool WaitGameClosed() {
 void Explain(Result r) {
   if (r == kForeignDll)
     MessageBoxW(g_wnd,
-                L"Un autre mod utilise déjà le fichier xinput9_1_0.dll dans le dossier du jeu.\n"
-                L"Pour ne rien casser, je n'y touche pas.",
-                kTitle, MB_ICONWARNING);
+                Tr(L"Another mod already uses the file xinput9_1_0.dll in the game folder.\n"
+                   L"To avoid breaking anything, I leave it alone.",
+                   L"Un autre mod utilise déjà le fichier xinput9_1_0.dll dans le dossier du jeu.\n"
+                   L"Pour ne rien casser, je n'y touche pas."),
+                Title(), MB_ICONWARNING);
   else if (r != kOk)
-    MessageBoxW(g_wnd, L"Impossible d'écrire dans le dossier du jeu.\nRéessaie en acceptant la demande de Windows.",
-                kTitle, MB_ICONERROR);
+    MessageBoxW(g_wnd,
+                Tr(L"Cannot write to the game folder.\nTry again and accept the Windows prompt.",
+                   L"Impossible d'écrire dans le dossier du jeu.\nRéessaie en acceptant la demande de Windows."),
+                Title(), MB_ICONERROR);
 }
 
 void OnInstall() {
   if (!WaitGameClosed()) return;
   if (Md5(Bin(g_gameDir) + L"\\" + kGameExe) != kKnownMd5 &&
       MessageBoxW(g_wnd,
-                  L"Ta version du jeu n'est pas celle pour laquelle le mod a été testé.\n"
-                  L"Le mod se mettra en pause tout seul s'il ne la reconnaît pas (sans risque).\n\n"
-                  L"Installer quand même ?",
-                  kTitle, MB_YESNO | MB_ICONQUESTION) != IDYES)
+                  Tr(L"Your version of the game is not the one the mod was tested with.\n"
+                     L"The mod pauses itself if it does not recognize it (no risk).\n\n"
+                     L"Install anyway?",
+                     L"Ta version du jeu n'est pas celle pour laquelle le mod a été testé.\n"
+                     L"Le mod se mettra en pause tout seul s'il ne la reconnaît pas (sans risque).\n\n"
+                     L"Installer quand même ?"),
+                  Title(), MB_YESNO | MB_ICONQUESTION) != IDYES)
     return;
   Result r = DoInstall(g_gameDir);
-  if (r == kAccessDenied) r = RunElevated(L"/install \"" + g_gameDir + L"\"");
+  if (r == kAccessDenied)
+    r = RunElevated(L"/lang " + std::wstring(LangCode(CurrentLang())) + L" /install \"" + g_gameDir + L"\"");
   if (r == kOk) {
-    SetStatus(L"C'est installé ! Lance le jeu, puis touche F8.", kGreen);
+    SetStatus(Tr(L"Installed! Start the game, then press F8.", L"C'est installé ! Lance le jeu, puis touche F8."), kGreen);
     RefreshUi();
     MessageBoxW(g_wnd,
-                L"C'est installé !\n\n"
-                L"Lance le jeu comme d'habitude (depuis Steam), charge ta partie,\n"
-                L"puis appuie sur la touche F8 pour choisir ton équipe.",
-                kTitle, MB_ICONINFORMATION);
+                Tr(L"Installed!\n\n"
+                   L"Start the game as usual (from Steam), load your save,\n"
+                   L"then press the F8 key to choose your party.",
+                   L"C'est installé !\n\n"
+                   L"Lance le jeu comme d'habitude (depuis Steam), charge ta partie,\n"
+                   L"puis appuie sur la touche F8 pour choisir ton équipe."),
+                Title(), MB_ICONINFORMATION);
   } else {
-    SetStatus(L"L'installation n'a pas abouti.", kErr);
+    SetStatus(Tr(L"The installation did not complete.", L"L'installation n'a pas abouti."), kErr);
     RefreshUi();
     Explain(r);
   }
@@ -383,18 +400,21 @@ void OnInstall() {
 void OnUninstall() {
   if (!WaitGameClosed()) return;
   int keep = MessageBoxW(g_wnd,
-                         L"Garder tes formations enregistrées pour une prochaine fois ?\n\n"
-                         L"Oui : elles restent (rien d'autre ne reste du mod).\n"
-                         L"Non : tout est supprimé.",
-                         kTitle, MB_YESNOCANCEL | MB_ICONQUESTION);
+                         Tr(L"Keep your saved formations for next time?\n\n"
+                            L"Yes: they stay (nothing else of the mod remains).\n"
+                            L"No: everything is removed.",
+                            L"Garder tes formations enregistrées pour une prochaine fois ?\n\n"
+                            L"Oui : elles restent (rien d'autre ne reste du mod).\n"
+                            L"Non : tout est supprimé."),
+                         Title(), MB_YESNOCANCEL | MB_ICONQUESTION);
   if (keep == IDCANCEL) return;
   bool all = keep == IDNO;
   Result r = DoUninstall(g_gameDir, all);
   if (r == kAccessDenied) r = RunElevated(L"/uninstall \"" + g_gameDir + L"\"" + (all ? L" /all" : L""));
   if (r == kOk) {
-    SetStatus(L"Désinstallé. Le jeu est comme avant.", kGreen);
+    SetStatus(Tr(L"Uninstalled. The game is as it was.", L"Désinstallé. Le jeu est comme avant."), kGreen);
   } else {
-    SetStatus(L"La désinstallation n'a pas abouti.", kErr);
+    SetStatus(Tr(L"The uninstallation did not complete.", L"La désinstallation n'a pas abouti."), kErr);
     Explain(r);
   }
   RefreshUi();
@@ -406,7 +426,7 @@ void OnPick() {
   DWORD opts = 0;
   dlg->GetOptions(&opts);
   dlg->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
-  dlg->SetTitle(L"Choisis le dossier « Trails of Cold Steel II »");
+  dlg->SetTitle(Tr(L"Choose the \"Trails of Cold Steel II\" folder", L"Choisis le dossier « Trails of Cold Steel II »"));
   if (SUCCEEDED(dlg->Show(g_wnd))) {
     IShellItem* item = nullptr;
     if (SUCCEEDED(dlg->GetResult(&item))) {
@@ -415,9 +435,11 @@ void OnPick() {
         std::wstring game = NormalizePick(path);
         if (game.empty())
           MessageBoxW(g_wnd,
-                      L"Ce dossier ne contient pas le jeu.\n"
-                      L"Choisis le dossier « Trails of Cold Steel II » (celui qui contient « bin » et « data »).",
-                      kTitle, MB_ICONWARNING);
+                      Tr(L"This folder does not contain the game.\n"
+                         L"Choose the \"Trails of Cold Steel II\" folder (the one that contains \"bin\" and \"data\").",
+                         L"Ce dossier ne contient pas le jeu.\n"
+                         L"Choisis le dossier « Trails of Cold Steel II » (celui qui contient « bin » et « data »)."),
+                      Title(), MB_ICONWARNING);
         else
           g_gameDir = game;
         CoTaskMemFree(path);
@@ -483,14 +505,16 @@ void Paint(HWND hwnd) {
   Fill(dc, S(19), S(12), S(94), S(94), kLogoInset);
   DrawIconEx(dc, S(20), S(13), g_logo, S(92), S(92), 0, nullptr, DI_NORMAL);
   Text(dc, L"CS2 FREE PARTY", {S(126), S(24), cr.right - S(16), S(64)}, g_title, kTitleColor, DT_LEFT | DT_SINGLELINE);
-  Text(dc, L"Choisis ton équipe dans Trails of Cold Steel II", {S(128), S(68), cr.right - S(16), S(94)}, g_label,
+  Text(dc, Tr(L"Choose your party in Trails of Cold Steel II", L"Choisis ton équipe dans Trails of Cold Steel II"),
+       {S(128), S(68), cr.right - S(16), S(94)}, g_label,
        kText, DT_LEFT | DT_SINGLELINE);
 
   // Game folder panel.
   RECT panel = {S(20), S(142), cr.right - S(20), S(222)};
   Fill(dc, panel.left, panel.top, panel.right - panel.left, panel.bottom - panel.top, kPanel);
   Fill(dc, panel.left, panel.top, S(4), panel.bottom - panel.top, kAccent);
-  Text(dc, L"DOSSIER DU JEU", {S(36), S(150), S(300), S(170)}, g_small, kAccent, DT_LEFT | DT_SINGLELINE);
+  Text(dc, Tr(L"GAME FOLDER", L"DOSSIER DU JEU"), {S(36), S(150), S(300), S(170)}, g_small, kAccent,
+       DT_LEFT | DT_SINGLELINE);
   Text(dc, g_pathText, {S(36), S(172), cr.right - S(36), S(214)}, g_label,
        IsGameDir(g_gameDir) ? kText : kErr, DT_LEFT | DT_WORDBREAK | DT_PATH_ELLIPSIS);
 
@@ -498,14 +522,39 @@ void Paint(HWND hwnd) {
   Text(dc, g_statusText, {S(20), S(352), cr.right - S(20), S(374)}, g_label, g_statusColor,
        DT_CENTER | DT_SINGLELINE);
   Fill(dc, S(20), S(388), cr.right - S(40), S(1), kLine);
-  Text(dc, L"Mod non officiel  ·  aucun fichier du jeu n'est modifié", {S(20), S(394), cr.right - S(20), S(414)},
-       g_small, kMuted, DT_CENTER | DT_SINGLELINE);
+  Text(dc, Tr(L"Unofficial mod  ·  no game file is modified", L"Mod non officiel  ·  aucun fichier du jeu n'est modifié"),
+       {S(20), S(397), S(396), S(417)}, g_small, kMuted, DT_LEFT | DT_SINGLELINE);
 
   BitBlt(screen, 0, 0, cr.right, cr.bottom, dc, 0, 0, SRCCOPY);
   SelectObject(dc, old);
   DeleteObject(bmp);
   DeleteDC(dc);
   EndPaint(hwnd, &ps);
+}
+
+// Language menu, drawn like the rest: dark panel, light text, accent on the hovered entry.
+void DrawLangItem(const DRAWITEMSTRUCT* di) {
+  HDC dc = di->hDC;
+  RECT r = di->rcItem;
+  bool selected = di->itemState & ODS_SELECTED;
+  bool field = di->itemState & ODS_COMBOBOXEDIT;  // the closed box itself
+  Fill(dc, r.left, r.top, r.right - r.left, r.bottom - r.top, selected && !field ? kPanelHot : kPanel);
+  if (di->itemID == static_cast<UINT>(-1)) return;
+  wchar_t text[32] = {};
+  SendMessageW(di->hwndItem, CB_GETLBTEXT, di->itemID, reinterpret_cast<LPARAM>(text));
+  r.left += S(8);
+  Text(dc, text, r, g_label, selected && !field ? kAccent : kText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+}
+
+void ApplyLanguage() {
+  SetWindowTextW(g_wnd, Title());
+  SetWindowTextW(g_btnPick, Tr(L"Choose the folder…", L"Choisir le dossier…"));
+  SetWindowTextW(g_btnUninstall, Tr(L"Uninstall", L"Désinstaller"));
+  g_statusText.clear();
+  g_statusColor = kMuted;
+  RefreshUi();
+  InvalidateRect(g_btnPick, nullptr, FALSE);
+  InvalidateRect(g_btnUninstall, nullptr, FALSE);
 }
 
 void DrawButton(const DRAWITEMSTRUCT* di) {
@@ -573,11 +622,29 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case IDC_PICK: OnPick(); break;
         case IDC_INSTALL: OnInstall(); break;
         case IDC_UNINSTALL: OnUninstall(); break;
+        case IDC_LANG:
+          if (HIWORD(wp) == CBN_SELCHANGE) {
+            SetLang(SendMessageW(g_cbLang, CB_GETCURSEL, 0, 0) == 1 ? Lang::Fr : Lang::En);
+            ApplyLanguage();
+          }
+          break;
       }
       return 0;
-    case WM_DRAWITEM:
-      DrawButton(reinterpret_cast<DRAWITEMSTRUCT*>(lp));
+    case WM_MEASUREITEM: {
+      auto* mi = reinterpret_cast<MEASUREITEMSTRUCT*>(lp);
+      if (mi->CtlType == ODT_COMBOBOX) mi->itemHeight = S(22);
       return TRUE;
+    }
+    case WM_DRAWITEM: {
+      auto* di = reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+      if (di->CtlType == ODT_COMBOBOX) DrawLangItem(di);
+      else DrawButton(di);
+      return TRUE;
+    }
+    case WM_CTLCOLORLISTBOX: {
+      static HBRUSH panel = CreateSolidBrush(kPanel);
+      return reinterpret_cast<LRESULT>(panel);
+    }
     case WM_ERASEBKGND:
       return 1;  // everything is painted in WM_PAINT (double-buffered)
     case WM_PAINT:
@@ -611,6 +678,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   // Command-line mode, used for the elevated retry: /install "<game>" | /uninstall "<game>" [/all]
   int argc = 0;
   wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  for (int i = 1; i + 1 < argc; ++i)
+    if (_wcsicmp(argv[i], L"/lang") == 0) {
+      SetLang(LangFromCode(argv[i + 1]));
+      g_writeLang = true;
+    }
   for (int i = 1; i < argc; ++i) {
     if (_wcsicmp(argv[i], L"/detect") == 0) {  // diagnostics: writes the detected folder to a file
       std::wstring found = DetectGame();
@@ -626,6 +698,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
     }
   }
 
+  g_writeLang = true;  // window mode: the menu shows the language that will be used
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
   INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_STANDARD_CLASSES};
   InitCommonControlsEx(&icc);
@@ -653,16 +726,30 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show) {
   int w = r.right - r.left, h = r.bottom - r.top;
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  g_wnd = CreateWindowExW(0, wc.lpszClassName, kTitle, style, work.left + (work.right - work.left - w) / 2,
+  g_wnd = CreateWindowExW(0, wc.lpszClassName, Title(), style, work.left + (work.right - work.left - w) / 2,
                           work.top + (work.bottom - work.top - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
   DarkTitleBar(g_wnd);
 
-  MakeButton(L"Choisir le dossier…", 300, 228, 200, 32, IDC_PICK);
-  g_btnInstall = MakeButton(L"INSTALLER", 20, 276, 480, 58, IDC_INSTALL);
-  g_btnUninstall = MakeButton(L"Désinstaller", 20, 228, 150, 32, IDC_UNINSTALL);
-
   g_gameDir = DetectGame();
-  RefreshUi();
+  // Language: the installed mod's own setting if there is one, else English.
+  if (IsGameDir(g_gameDir)) {
+    wchar_t code[8] = {};
+    GetPrivateProfileStringW(L"General", L"Language", L"en", code, 8, (Bin(g_gameDir) + L"\\" + kIniName).c_str());
+    SetLang(LangFromCode(code));
+  }
+
+  g_btnPick = MakeButton(L"", 300, 228, 200, 32, IDC_PICK);
+  g_btnInstall = MakeButton(L"", 20, 276, 480, 58, IDC_INSTALL);
+  g_btnUninstall = MakeButton(L"", 20, 228, 150, 32, IDC_UNINSTALL);
+  g_cbLang = CreateWindowExW(0, L"COMBOBOX", L"",
+                             WS_CHILD | WS_VISIBLE | WS_TABSTOP | CBS_DROPDOWNLIST | CBS_OWNERDRAWFIXED | CBS_HASSTRINGS,
+                             S(404), S(391), S(96), S(120), g_wnd, reinterpret_cast<HMENU>(static_cast<INT_PTR>(IDC_LANG)),
+                             nullptr, nullptr);
+  SendMessageW(g_cbLang, WM_SETFONT, reinterpret_cast<WPARAM>(g_label), FALSE);
+  for (Lang l : {Lang::En, Lang::Fr})
+    SendMessageW(g_cbLang, CB_ADDSTRING, 0, reinterpret_cast<LPARAM>(LangName(l)));
+  SendMessageW(g_cbLang, CB_SETCURSEL, static_cast<WPARAM>(CurrentLang()), 0);
+  ApplyLanguage();
   ShowWindow(g_wnd, show);
   SetFocus(g_btnInstall);
 

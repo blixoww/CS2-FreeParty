@@ -1,174 +1,188 @@
 # CS2 Free Party
 
-Mod pour **The Legend of Heroes: Trails of Cold Steel II** (PC, Steam) qui permet de jouer
-l'équipe de ton choix, à n'importe quel chapitre et dans n'importe quel combat.
+**English** · [Français](README.fr.md)
 
-- Une fenêtre (touche **F8** en jeu) pour cocher jusqu'à **7 personnages** (4 actifs + 3 en réserve).
-- Tu réorganises ensuite dans le **menu formation du jeu**, comme d'habitude. Le mod retient l'ordre.
-- **Presets** : enregistre plusieurs formations et recharge-les quand tu veux.
-- **Priorité** : par défaut c'est **le jeu** qui décide (l'histoire peut changer l'équipe).
-  Passe la priorité sur **Ma formation** et ta formation est remise automatiquement dès que
-  l'histoire change l'équipe. Modifiable à chaud, sans relancer le jeu.
-- **Revenir à la formation du jeu** à tout moment.
-- **Modèles sur la carte** : le jeu ne crée les modèles 3D que pour l'équipe, au chargement de
-  la carte. Le mod garde aussi chargés les personnages prévus par l'histoire (les scènes les
-  trouvent toujours) et ceux de ta formation (le changement de personnage sur le terrain marche
-  tout de suite, sans changer de zone). Les modèles devenus inutiles sont libérés quand tu
-  appliques une autre formation, pour éviter le lag.
-- **Personnage contrôlé** : si celui que tu contrôles n'est plus dans les 4 actifs, la main passe
-  au 1er de ta formation (sinon la touche de changement de personnage ne marche plus).
-- **Scènes** : pendant une cinématique, si tu contrôles un personnage que l'histoire n'attend pas,
-  la main passe au leader prévu par l'histoire (seuls les bons personnages s'affichent), puis
-  revient à toi à la fin de la scène.
-- **Équipement de départ** : un personnage qui n'a **jamais été équipé** (ni arme ni master
-  quartz) reçoit un kit de base (son arme CS2 de départ, Reinforced Vest, Reinforced Boots et son
-  master quartz). Un personnage déjà équipé **garde son build**. Idem pour les **crafts** : un
-  personnage sans aucun craft reçoit ses crafts de base et son S-craft.
-- **Portée d'attaque** : le jeu ne fixe la portée d'un personnage qu'à son arrivée dans
-  l'histoire ; le mod la corrige pour ceux ajoutés en avance (sinon ils ne touchent rien).
-- **Personnages jamais jouables** (Clotilde, Altina…) : remis au niveau de Rean (niveau, EXP,
-  stats) s'ils sont en dessous, jamais à la baisse.
-- **Sécurité** : validation de tout ce qui est écrit, auto-réparation si l'équipe devient
-  incohérente, bouton **Réparer**, **mode sûr** automatique après un crash, journal
-  `CS2FreeParty.log`.
+A mod for **The Legend of Heroes: Trails of Cold Steel II** (PC, Steam) that lets you play the
+party of your choice, in any chapter and in any battle.
 
-Aucun fichier du jeu n'est modifié : le mod est une DLL qui se place à côté de l'exécutable.
+- A window (**F8** in game) to tick up to **7 characters** (4 active + 3 in reserve).
+- You then reorder them in the **game's formation menu**, as usual. The mod remembers the order.
+- **Presets**: save several formations and load them whenever you want.
+- **Priority**: by default **the game** decides (the story can change the party).
+  Switch the priority to **My formation** and your formation is put back automatically as soon
+  as the story changes the party. Can be changed on the fly, without restarting the game.
+- **Back to the game's formation** at any time.
+- **Models on the map**: the game only creates 3D models for the party, when the map loads. The
+  mod also keeps loaded the characters planned by the story (scenes always find them) and those
+  of your formation (switching character on the field works right away, without changing area).
+  Models that are no longer needed are released when you apply another formation, to avoid lag.
+- **Controlled character**: if the one you control is no longer among the 4 active members,
+  control goes to the first one of your formation (otherwise the character switch key stops
+  working).
+- **Scenes**: during a cutscene, if you control a character the story does not expect, control
+  goes to the leader planned by the story (only the right characters are shown), then comes back
+  to you when the scene ends.
+- **Starter equipment**: a character that was **never equipped** (no weapon, no master quartz)
+  gets a basic kit (their CS2 starting weapon, Reinforced Vest, Reinforced Boots and their master
+  quartz). A character already equipped **keeps their build**. Same for **crafts**: a character
+  with no craft at all gets their basic crafts and S-craft.
+- **Attack range**: the game only sets a character's range when they join the story; the mod
+  fixes it for those added early (otherwise they hit nothing).
+- **Never-playable characters** (Clotilde, Altina…): brought up to Rean's level (level, EXP,
+  stats) if they are below it, never lowered.
+- **Field attacks** for Clotilde, Altina (with her mecha) and Crow, who have none in the game:
+  animation, impact, stun and defeated monster just like the other characters.
+- **English or French interface**: a drop-down menu in the F8 window and in the installer
+  (English by default).
+- **Safety**: everything written is validated, automatic repair if the party becomes
+  inconsistent, a **Repair** button, automatic **safe mode** after a crash, a
+  `CS2FreeParty.log` log file.
+
+No game file is modified: the mod is a DLL placed next to the game's executable.
 
 ## Installation (2 minutes)
 
-1. Télécharge **`CS2FreeParty-Setup.exe`** (c'est le seul fichier).
-2. Double-clique dessus.
-   - Si Windows affiche « Windows a protégé votre ordinateur » : clique sur
-     **Informations complémentaires**, puis **Exécuter quand même**. Le fichier n'est pas signé
-     numériquement, c'est normal pour un mod.
-3. La fenêtre trouve le jeu toute seule. Clique sur **Installer**.
-   - Si le jeu n'est pas trouvé, clique sur **Choisir le dossier du jeu…** et montre le dossier
-     « Trails of Cold Steel II ».
-   - Si Windows demande une autorisation (jeu installé dans « Program Files »), clique sur **Oui**.
-4. Lance le jeu comme d'habitude depuis Steam, charge ta partie et appuie sur **F8**.
+1. Download **`CS2FreeParty-Setup.exe`** (it is the only file).
+2. Double-click it.
+   - If Windows shows "Windows protected your PC": click **More info**, then **Run anyway**.
+     The file is not digitally signed, which is normal for a mod.
+3. The window finds the game by itself. Pick your language in the menu at the bottom right if
+   you want (the mod will use the same one), then click **Install**.
+   - If the game is not found, click **Choose the folder…** and point to the
+     "Trails of Cold Steel II" folder.
+   - If Windows asks for permission (game installed under "Program Files"), click **Yes**.
+4. Start the game as usual from Steam, load your save and press **F8**.
 
-Tu peux supprimer `CS2FreeParty-Setup.exe` après l'installation, ou le garder pour désinstaller.
+You can delete `CS2FreeParty-Setup.exe` after installing, or keep it to uninstall.
 
-Le jeu en **plein écran exclusif** peut se réduire quand la fenêtre du mod s'ouvre : choisis le
-mode fenêtré ou fenêtré sans bordure dans les options du jeu.
+In **exclusive full screen** the game may minimize when the mod window opens: pick windowed or
+borderless windowed mode in the game options.
 
-### Mettre à jour / désinstaller
+### Update / uninstall
 
-Relance `CS2FreeParty-Setup.exe` :
-- **Mettre à jour** remplace le mod en gardant tes formations ;
-- **Désinstaller** enlève le mod (il te demande si tu veux garder tes formations enregistrées).
+Run `CS2FreeParty-Setup.exe` again:
+- **Update** replaces the mod and keeps your formations;
+- **Uninstall** removes the mod (it asks whether to keep your saved formations).
 
-Le jeu doit être fermé ; l'installateur te le rappelle s'il est ouvert. Pour couper le mod sans
-le désinstaller : `Enabled=0` dans `bin\Win32\CS2FreeParty.ini`.
+The game must be closed; the installer reminds you if it is running. To turn the mod off
+without uninstalling it: `Enabled=0` in `bin\Win32\CS2FreeParty.ini`.
 
-### Ce que fait l'installateur
+### What the installer does
 
-- Il cherche le jeu dans tes bibliothèques Steam (sur tous les disques), dans le registre
-  Windows (Steam et GOG), puis dans les dossiers habituels.
-- Il copie deux fichiers dans `bin\Win32` du jeu : `xinput9_1_0.dll` (le mod) et
-  `CS2FreeParty.ini` (tes réglages, jamais écrasé). Aucun fichier du jeu n'est modifié.
-- Si un autre mod utilise déjà `xinput9_1_0.dll`, il n'y touche pas et te le dit.
-- Si ta version du jeu n'est pas celle qui a été testée, il te prévient (le mod se met alors en
-  pause tout seul, sans risque).
+- It looks for the game in your Steam libraries (on every drive), in the Windows registry
+  (Steam and GOG), then in the usual folders.
+- It copies two files into the game's `bin\Win32`: `xinput9_1_0.dll` (the mod) and
+  `CS2FreeParty.ini` (your settings, never overwritten; only the chosen language is updated in
+  it). No game file is modified.
+- If another mod already uses `xinput9_1_0.dll`, it leaves it alone and tells you.
+- If your version of the game is not the tested one, it warns you (the mod then pauses itself,
+  with no risk).
 
-> Une sauvegarde faite pendant que ta formation est active contient cette équipe (c'est une
-> équipe valide pour le jeu). Sans le mod, l'histoire la remplacera au prochain changement
-> d'équipe scripté.
+> A save made while your formation is active contains that party (it is a valid party for the
+> game). Without the mod, the story will replace it at the next scripted party change.
 
-## La fenêtre
+## The window
 
-| Élément | Effet |
+| Item | Effect |
 |---|---|
-| Cases à cocher | Ta formation, dans l'ordre où tu coches (les 4 premiers sont actifs). |
-| Reprendre l'équipe en jeu | Coche les membres actuellement dans l'équipe. |
-| Presets : Charger / Enregistrer / Supprimer | Écris un nom puis Enregistrer ; choisis-en un puis Charger. |
-| Priorité : Le jeu / Ma formation | Qui gagne quand l'histoire change l'équipe. Choisir « Ma formation » l'applique tout de suite ; « Le jeu » remet celle du jeu. |
-| Appliquer ma formation | Met ta formation maintenant. |
-| Revenir à la formation du jeu | Remet l'équipe prévue par l'histoire (et la priorité au jeu). |
-| Masquer la fenêtre après « Appliquer » | Cochée par défaut : la fenêtre se cache et le jeu reprend la main. |
-| Réparer (sécurité) | Remet l'équipe de l'histoire (mémorisée même après un crash) ou, à défaut, remet l'équipe actuelle en ordre. Priorité au jeu. |
+| Language menu (top right) | English / Français, applied at once and remembered. |
+| Check boxes | Your formation, in the order you tick them (the first 4 are active). |
+| Take the party in game | Ticks the members currently in the party. |
+| Presets: Load / Save / Delete | Type a name then Save; pick one then Load. |
+| Priority: The game / My formation | Who wins when the story changes the party. Choosing "My formation" applies it at once; "The game" puts the game's one back. |
+| Apply my formation | Puts your formation in place now. |
+| Back to the game's formation | Puts back the party planned by the story (and the priority to the game). |
+| Hide this window after "Apply" | Ticked by default: the window hides and the game gets the focus back. |
+| Repair (safety) | Puts back the story's party (remembered even after a crash) or, failing that, puts the current party in order. Priority to the game. |
 
-Conseil : applique ta formation **hors combat et menus fermés**, puis ouvre le menu formation
-du jeu pour choisir qui est actif. Juste après « Appliquer », la fenêtre affiche « Chargement des
-modèles… » pendant quelques secondes : attends la fin avant d'ouvrir le menu formation (sinon
-les nouveaux personnages y apparaissent en blanc).
+Tip: apply your formation **outside battle with menus closed**, then open the game's formation
+menu to choose who is active. Right after "Apply", the window shows "Loading models…" for a few
+seconds: wait until it is gone before opening the formation menu (otherwise the new characters
+show up white in it).
 
-## Options du `.ini`
+## `.ini` options
 
-`bin\Win32\CS2FreeParty.ini` (modifié par la fenêtre, éditable à la main, jeu fermé) :
+`bin\Win32\CS2FreeParty.ini` (changed by the window, editable by hand with the game closed):
 
-| Option | Défaut | Effet |
+| Option | Default | Effect |
 |---|---|---|
-| `Enabled` | `1` | `0` coupe complètement le mod. |
-| `Hotkey` | `F8` | Touche de la fenêtre (`F1`…`F12` ou code hexa). |
-| `Priority` | `Game` | `Mine` : ta formation est remise après chaque changement de l'histoire. |
-| `GiveStarterKit` | `1` | Kit et crafts de départ pour les personnages jamais équipés. |
-| `CopyReanStats` | `1` | Personnages jamais jouables remis au niveau de Rean. |
-| `PreloadAll` | `0` | `1` garde **tous** les personnages chargés sur chaque carte (lourd : lag, textures blanches). |
-| `HideAfterApply` | `1` | Masquer la fenêtre après « Appliquer ». |
-| `GameDebugLog` | `0` | Diagnostic : copie les messages internes du jeu dans le journal. |
+| `Enabled` | `1` | `0` turns the mod fully off. |
+| `Language` | `en` | Interface language: `en` or `fr` (also set from the window). |
+| `Hotkey` | `F8` | Window key (`F1`…`F12` or a hex code). |
+| `Priority` | `Game` | `Mine`: your formation is put back after every story change. |
+| `GiveStarterKit` | `1` | Starter kit and crafts for characters that were never equipped. |
+| `CopyReanStats` | `1` | Never-playable characters brought up to Rean's level. |
+| `PreloadAll` | `0` | `1` keeps **all** characters loaded on every map (heavy: lag, white textures). |
+| `HideAfterApply` | `1` | Hide the window after "Apply". |
+| `GameDebugLog` | `0` | Diagnostics: copies the game's own messages into the log (can lag). |
 
-`[Preset.Nom]` : tes formations enregistrées. `[Kits]` : kits de départ personnalisés (ids de
-`t_item.tbl`). `[State]` : mémoire interne du mod (équipe de l'histoire), à ne pas modifier.
+`[Preset.Name]`: your saved formations. `[Kits]`: custom starter kits (ids from
+`t_item.tbl`). `[State]`: the mod's internal memory (the story's party), do not edit.
 
-## Sécurité et dépannage
+## Safety and troubleshooting
 
-- **Mode sûr** : si le jeu ne s'est pas fermé normalement, au lancement suivant la priorité est
-  forcée sur « Le jeu » et rien n'est appliqué automatiquement (indiqué `[MODE SÛR]`). Le mode
-  sûr s'arrête dès que tu choisis toi-même « Ma formation » ou que tu utilises « Réparer ».
-- **Auto-réparation** : tant que ta formation est en place, le mod vérifie qu'elle reste
-  cohérente (personnages connus, pas de doublon, 7 max, réserve = membres 5 à 7) et la répare
-  sinon.
-- **Mode spécial de l'histoire** : certaines séquences utilisent une équipe alternative ; le mod
-  n'écrit rien pendant ce temps.
-- **Version du jeu** : au démarrage, le mod vérifie l'exécutable. S'il ne reconnaît pas la
-  version, il se désactive (rien n'est écrit) et le dit dans la fenêtre.
-- **Journal** : `bin\Win32\CS2FreeParty.log` (actions du mod, changements d'équipe, et adresse
-  d'un éventuel crash). Joins-le si tu signales un problème.
+- **Safe mode**: if the game did not close normally, at the next start the priority is forced to
+  "The game" and nothing is applied automatically (shown as `[SAFE MODE]`). Safe mode ends as
+  soon as you choose "My formation" yourself or use "Repair".
+- **Automatic repair**: while your formation is in place, the mod checks that it stays
+  consistent (known characters, no duplicate, 7 at most, reserve = members 5 to 7) and repairs
+  it otherwise.
+- **Special story mode**: some sequences use an alternative party; the mod writes nothing
+  during them.
+- **Game version**: at startup, the mod checks the executable. If it does not recognize the
+  version, it turns itself off (nothing is written) and says so in the window.
+- **Log**: `bin\Win32\CS2FreeParty.log` (mod actions, party changes, and the address of a crash
+  if any). Attach it if you report a problem.
 
-## Personnages
+## Characters
 
-- **Classe VII** : Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
-- **Invités** : Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
-- **Expérimental** : Clotilde, Lloyd, Rixia, Altina, Crow. Pas de master quartz attitré.
-  Sur le terrain, le jeu ne prévoit pas de les contrôler ; le mod leur donne une attaque :
-  - **Clotilde** : attaque de terrain complète (animation et effet) ;
-  - **Altina** : pose d'attaque, voix et effets, mais **le mecha n'est pas affiché** sur le
-    terrain (le jeu ne le crée vraiment qu'en combat) ;
-  - **Crow** : aucune animation d'attaque de terrain dans le jeu.
+- **Class VII**: Rean, Alisa, Elliot, Laura, Machias, Emma, Jusis, Fie, Gaius, Millium.
+- **Guests**: Sara, Angelica, Towa, Sharon, Claire, Toval, Elise, Alfin.
+- **Experimental**: Clotilde, Lloyd, Rixia, Altina, Crow. No dedicated master quartz.
+  On the field, the game does not plan for them to be controlled; the mod gives three of them a
+  field attack:
+  - **Clotilde**: her attack (the three electric orbs), which stuns like everyone else's;
+  - **Altina**: her mecha appears behind her, facing the enemy, and strikes;
+  - **Crow**: his battle attack played on the field.
 
-  Pour cela, le mod réécrit **en mémoire** (jamais sur le disque) quelques fonctions de leur
-  script d'animation, à partir des fichiers du jeu.
+  For Altina and Crow, the mod also reproduces the **impact** the way the game does: depending
+  on the level gap, the monster is stunned, simply hit or defeated (with its rewards), with the
+  game's spark, camera shake, vibration and sound.
 
-Les kits de départ se personnalisent dans `[Kits]` du `.ini` (ids d'objets de `t_item.tbl`).
+  To do so, the mod rewrites **in memory** (never on disk) a few functions of their animation
+  script, based on the game's files. The detailed story (dead ends included) is in
+  [docs/FIELD-ATTACKS.md](docs/FIELD-ATTACKS.md).
 
-## Compiler
+Starter kits can be customized in the `[Kits]` section of the `.ini` (item ids from
+`t_item.tbl`).
 
-Prérequis : [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (variante `ucrt-x86_64`)
-décompressé dans `tools\llvm-mingw` (ignoré par git).
+## Building
+
+Requirement: [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) (`ucrt-x86_64` variant)
+unpacked into `tools\llvm-mingw` (ignored by git).
 
 ```
 build.bat
 ```
 
-Produit `dist\CS2FreeParty-Setup.exe` : l'installateur, qui contient le mod
-(`build\xinput9_1_0.dll`, 32 bits) et le `.ini` par défaut. C'est le seul fichier à distribuer.
+Produces `dist\CS2FreeParty-Setup.exe`: the installer, which contains the mod
+(`build\xinput9_1_0.dll`, 32-bit) and the default `.ini`. It is the only file to distribute.
 
-Icône personnalisée (optionnelle, jamais versionnée) : place un `assets\custom.ico` ; l'installateur
-l'utilise alors, avec un thème azur, au lieu de l'emblème du projet (`assets/make_logo.py`).
+Custom icon (optional, never versioned): put an `assets\custom.ico`; the installer then uses it,
+with an azure theme, instead of the project's emblem (`assets/make_logo.py`).
 
-Options en ligne de commande de l'installateur (relance en administrateur, tests) :
-`/install "<dossier du jeu>"`, `/uninstall "<dossier du jeu>" [/all]`, `/detect <fichier>`
-(écrit le dossier détecté). Codes de sortie : 0 OK, 1 échec, 2 accès refusé, 3 DLL d'un autre
-mod présente.
+Installer command-line options (elevated retry, tests):
+`/install "<game folder>"`, `/uninstall "<game folder>" [/all]`, `/detect <file>` (writes the
+detected folder), `/lang en|fr` (installer language, also written to the `.ini`). Exit codes:
+0 OK, 1 failure, 2 access denied, 3 another mod's DLL is present.
 
-## Fonctionnement
+## How it works
 
-Le jeu charge `XINPUT9_1_0.dll` depuis son dossier avant celui de Windows : la DLL du mod
-transmet les appels XInput à la vraie DLL système et démarre le mod. Toutes les lectures et
-écritures de la mémoire du jeu se font sur le fil principal du jeu (via sa fenêtre), jamais en
-parallèle. Détails techniques et adresses : [docs/NOTES-RE.md](docs/NOTES-RE.md).
-Comment les attaques de terrain de Clotilde, Altina et Crow ont été reconstruites (impasses,
-mécanique du moteur, reproduction de l'impact) : [docs/ATTAQUES-DE-TERRAIN.md](docs/ATTAQUES-DE-TERRAIN.md).
+The game loads `XINPUT9_1_0.dll` from its own folder before the Windows one: the mod's DLL
+forwards the XInput calls to the real system DLL and starts the mod. Every read and write of the
+game's memory happens on the game's main thread (through its window), never in parallel.
+Technical details and addresses: [docs/NOTES-RE.md](docs/NOTES-RE.md).
+How the field attacks of Clotilde, Altina and Crow were rebuilt (dead ends, engine mechanics,
+reproducing the impact): [docs/FIELD-ATTACKS.md](docs/FIELD-ATTACKS.md).
 
-Version supportée : `ed8_2_PC_US.exe` Steam, md5 `a970b1eeabfde716156db0dab17d7ef3`.
+Supported version: Steam `ed8_2_PC_US.exe`, md5 `a970b1eeabfde716156db0dab17d7ef3`.

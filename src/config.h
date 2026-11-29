@@ -17,6 +17,7 @@ struct Config {
   // party; preloadAll adds every playable character (heavy: lag, late textures).
   bool preloadAll = false;
   bool copyReanStats = true;  // never-playable characters below Rean's level get his stats
+  std::wstring language = L"en";  // interface: "en" (default) or "fr"
   game::Party team;                                // the player's current selection
   std::map<std::wstring, game::Party> presets;     // name -> team
   std::map<unsigned short, game::Kit> kitOverrides;  // char id -> kit

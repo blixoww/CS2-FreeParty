@@ -7,6 +7,7 @@
 #include <string>
 
 #include "config.h"
+#include "lang.h"
 #include "game.h"
 
 struct Snapshot {
@@ -38,6 +39,7 @@ void CoreRestoreGame();
 void CoreRepair();                  // story party back (or current one made consistent), priority to the game
 void CoreSetUiWindow(HWND ui);
 void CoreSetHideAfterApply(bool on);
+void CoreSetLanguage(Lang lang);  // interface language, saved in the .ini
 HWND CoreGameWindow();  // the game's main window (to give it the focus back)               // receives WM_APP_REFRESH on changes
 void CoreSavePreset(const std::wstring& name, const game::Party& team);
 void CoreDeletePreset(const std::wstring& name);

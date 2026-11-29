@@ -1,5 +1,7 @@
 #include "config.h"
 
+#include "lang.h"
+
 #include <windows.h>
 
 #include <cwctype>
@@ -115,6 +117,7 @@ Config ConfigLoad() {
   c.preloadAll = Read(L"General", L"PreloadAll", L"0") != L"0";
   c.copyReanStats = Read(L"General", L"CopyReanStats", L"1") != L"0";
   c.team = TeamFromString(Read(L"General", L"Team"));
+  c.language = LangCode(LangFromCode(Read(L"General", L"Language", L"en")));
 
   // Presets: every section named "Preset.<name>".
   std::vector<wchar_t> names(32768);
@@ -148,6 +151,7 @@ void ConfigSaveGeneral(const Config& c) {
   Write(L"General", L"CopyReanStats", c.copyReanStats ? L"1" : L"0");
   WritePrivateProfileStringW(L"General", L"FieldAttackFix", nullptr, g_ini.c_str());  // removed option
   WritePrivateProfileStringW(L"State", L"StatsFromRean", nullptr, g_ini.c_str());  // removed
+  Write(L"General", L"Language", c.language);
   Write(L"General", L"Team", TeamToString(c.team));
 }
 

@@ -163,9 +163,9 @@ void Tick() {
       if (g_snap.priorityMine && !g_snap.safeMode && g_snap.inGame && !g_snap.altMode &&
           !g_cfg.team.empty()) {
         WriteMine();
-        g_snap.message = L"L'histoire a changé l'équipe : ta formation a été remise.";
+        g_snap.message = Tr(L"The story changed the party: your formation was put back.", L"L'histoire a changé l'équipe : ta formation a été remise.");
       } else if (g_snap.inGame) {
-        g_snap.message = L"L'histoire a changé l'équipe.";
+        g_snap.message = Tr(L"The story changed the party.", L"L'histoire a changé l'équipe.");
       }
     }
     g_lastSeen = game::ReadParty();
@@ -178,7 +178,7 @@ void Tick() {
       Log("inconsistent party detected (party=%ls reserve=%ls): fixing", IdsToString(p).c_str(),
           IdsToString(r).c_str());
       WriteMine();
-      g_snap.message = L"Équipe incohérente détectée et réparée automatiquement.";
+      g_snap.message = Tr(L"Inconsistent party detected and repaired automatically.", L"Équipe incohérente détectée et réparée automatiquement.");
       changed = true;
     }
   }
@@ -188,26 +188,26 @@ void Tick() {
   if (todo != Pending::None) {
     changed = true;
     if (!g_snap.inGame) {
-      g_snap.message = L"Charge une partie d'abord.";
+      g_snap.message = Tr(L"Load a save first.", L"Charge une partie d'abord.");
     } else if (g_snap.altMode) {
-      g_snap.message = L"Mode spécial de l'histoire actif : modification impossible pour l'instant.";
+      g_snap.message = Tr(L"Special story mode active: the party cannot be changed right now.", L"Mode spécial de l'histoire actif : modification impossible pour l'instant.");
     } else if (todo == Pending::ApplyMine) {
       if (BuildTeam().empty()) {
-        g_snap.message = L"Coche au moins un personnage.";
+        g_snap.message = Tr(L"Tick at least one character.", L"Coche au moins un personnage.");
       } else {
         WriteMine();
-        g_snap.message = L"Ta formation est appliquée.";
+        g_snap.message = Tr(L"Your formation is applied.", L"Ta formation est appliquée.");
       }
     } else if (todo == Pending::RestoreGame) {
       if (!g_snap.mineActive)
-        g_snap.message = L"C'est déjà la formation prévue par le jeu.";
+        g_snap.message = Tr(L"This already is the game's formation.", L"C'est déjà la formation prévue par le jeu.");
       else if (WriteGame())
-        g_snap.message = L"Formation prévue par le jeu remise.";
+        g_snap.message = Tr(L"The game's formation is back.", L"Formation prévue par le jeu remise.");
       else
-        g_snap.message = L"Aucune formation du jeu connue pour l'instant.";
+        g_snap.message = Tr(L"No game formation known yet.", L"Aucune formation du jeu connue pour l'instant.");
     } else if (todo == Pending::Repair) {
       if (WriteGame()) {
-        g_snap.message = L"Réparé : formation de l'histoire remise, priorité au jeu.";
+        g_snap.message = Tr(L"Repaired: story formation back, priority to the game.", L"Réparé : formation de l'histoire remise, priorité au jeu.");
       } else {
         // No story party known: at least make the current one consistent.
         game::Party p = game::Sanitize(game::ReadParty());
@@ -216,7 +216,7 @@ void Tick() {
         g_lastWritten = g_lastSeen = game::ReadParty();
         hook::RefreshFieldActors();
         g_snap.mineActive = false;
-        g_snap.message = L"Réparé : équipe actuelle remise en ordre, priorité au jeu.";
+        g_snap.message = Tr(L"Repaired: current party put in order, priority to the game.", L"Réparé : équipe actuelle remise en ordre, priorité au jeu.");
       }
       g_snap.safeMode = false;
     }
@@ -409,7 +409,7 @@ DWORD WINAPI BootThread(LPVOID) {
   {
     std::lock_guard<std::mutex> lock(g_mu);
     g_snap.versionOk = ok;
-    if (!ok) g_snap.message = L"Version du jeu non reconnue : le mod est désactivé.";
+    if (!ok) g_snap.message = Tr(L"Unknown game version: the mod is turned off.", L"Version du jeu non reconnue : le mod est désactivé.");
   }
   if (ok) {
     Log("game version OK");
@@ -443,6 +443,7 @@ void Kick() {
 void CoreStart(HMODULE, const std::wstring& iniPath) {
   ConfigSetPath(iniPath);
   g_cfg = ConfigLoad();
+  SetLang(LangFromCode(g_cfg.language));
   if (!g_cfg.enabled) {
     Log("Enabled=0 in the .ini: mod off");
     return;
@@ -459,13 +460,15 @@ void CoreStart(HMODULE, const std::wstring& iniPath) {
   g_snap.team = g_cfg.team;
   g_snap.gameParty = g_cfg.lastGameParty;
   g_gameReserve = g_cfg.lastGameReserve;
-  g_snap.message = L"Prêt.";
+  g_snap.message = Tr(L"Ready.", L"Prêt.");
   if (crashed) {
     g_snap.safeMode = true;
     g_snap.priorityMine = false;  // nothing is applied automatically until the player says so
     g_snap.message =
-        L"Le jeu ne s'est pas fermé normalement la dernière fois : mode sûr (priorité au jeu). "
-        L"Utilise « Réparer » si l'équipe semble anormale.";
+Tr(L"The game did not close normally last time: safe mode (priority to the game). "
+           L"Use \"Repair\" if the party looks wrong.",
+           L"Le jeu ne s'est pas fermé normalement la dernière fois : mode sûr (priorité au jeu). "
+           L"Utilise « Réparer » si l'équipe semble anormale.");
     Log("previous session did not exit cleanly: safe mode");
   }
   Log("config: hotkey=%ls priority=%s team=%ls presets=%u", HotkeyName(g_cfg.hotkey).c_str(),
@@ -542,6 +545,13 @@ void CoreRepair() {
 void CoreSetHideAfterApply(bool on) {
   std::lock_guard<std::mutex> lock(g_mu);
   g_cfg.hideAfterApply = on;
+  ConfigSaveGeneral(g_cfg);
+}
+
+void CoreSetLanguage(Lang lang) {
+  std::lock_guard<std::mutex> lock(g_mu);
+  SetLang(lang);
+  g_cfg.language = LangCode(lang);
   ConfigSaveGeneral(g_cfg);
 }
 

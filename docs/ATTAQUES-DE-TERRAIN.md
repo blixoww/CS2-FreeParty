@@ -1,5 +1,7 @@
 # Attaques de terrain des personnages « expérimentaux »
 
+[English](FIELD-ATTACKS.md) · **Français**
+
 Ce document raconte comment le mod donne une attaque de terrain (le coup que l'on porte en se
 promenant, avant un combat) à des personnages qui n'en ont pas dans le jeu : **Clotilde**,
 **Altina** et **Crow**. Il couvre aussi les impasses, les fausses pistes et la façon dont j'ai
@@ -7,7 +9,7 @@ fini par **reproduire des comportements du moteur** au lieu de les obtenir « gr
 
 Les adresses sont celles de `ed8_2_PC_US.exe` (version Steam, md5
 `a970b1eeabfde716156db0dab17d7ef3`, pas d'ASLR). Le reste des adresses du mod est dans
-[NOTES-RE.md](NOTES-RE.md).
+[NOTES-RE.fr.md](NOTES-RE.fr.md).
 
 ---
 
