@@ -379,11 +379,18 @@ void Tick() {
       // in the middle breaks them (chest not opening, item picked up again and again).
       // Same for the controlled character's own actions run as events (AniClimbDown on a ladder:
       // switching in the middle froze the game).
-      const bool small = lower.rfind("lp_", 0) == 0 || lower.rfind("_lp_", 0) == 0 ||
+      // Horseback: getting on the horse is itself an event (TK_horse), and quest scenes start
+      // while riding. Switching then (and back in the middle of mounting) left a rider with no
+      // horse, running on foot: on a mount (controlled actor = the horse, id 64...) control is
+      // always kept.
+      const bool mounted = game::ControlledCharId(nullptr) != 0xFFFF && game::ControlledCharId(nullptr) >= 48;
+      const bool small = mounted || lower.find("horse") != std::string::npos ||
+                         lower.rfind("lp_", 0) == 0 || lower.rfind("_lp_", 0) == 0 ||
                          lower.rfind("ani", 0) == 0 || lower.find("climb") != std::string::npos ||
                          lower.find("tbox") != std::string::npos || lower.find("chest") != std::string::npos ||
                          lower.find("treasure") != std::string::npos || lower.find("dropitem") != std::string::npos;
-      Log("event: %s%s", name.c_str(), small ? " (interaction, control kept)" : "");
+      Log("event: %s%s", name.c_str(),
+          mounted ? " (on horseback, control kept)" : small ? " (interaction, control kept)" : "");
       if (!small && !story.empty() && leader != 0xFFFF &&
           std::find(story.begin(), story.end(), leader) == story.end() && hook::ChangeLeader(story[0])) {
         s_savedLeader = leader;

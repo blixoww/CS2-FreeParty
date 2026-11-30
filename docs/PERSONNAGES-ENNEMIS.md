@@ -174,9 +174,16 @@ utilisé sur le terrain et en combat, une copie par acteur. Sur chaque copie de 
 - **Sauvegardes** : une sauvegarde qui contient leurs armes (2400, 2401) ou leurs crafts (660
   et plus) contient des ids que seul le mod connaît. Garde une sauvegarde d'avant leur arrivée
   si tu comptes désinstaller.
-- **Cheval** : ils n'ont aucune animation d'équitation (Crow, Altina et Clotilde non plus). Après une
-  scène ou un combat à cheval, le cavalier peut être cassé : change de personnage à la main
-  (un changement automatique se battait avec le choix du joueur, je l'ai retiré).
+- **Cheval** : monter à cheval est un événement du jeu (`TK_horse`) et des scènes de quête se
+  lancent pendant qu'on chevauche. Le mod passait alors la main au leader de l'histoire puis la
+  rendait en pleine montée en selle, ce qui laissait un cavalier courir à pied sans cheval : à
+  cheval et pendant les événements de cheval, la main est maintenant toujours gardée. Leurs
+  scripts n'avaient pas non plus d'animation d'équitation : quand leur script est lu
+  (`0x5E24A0`, intercepté), le mod lui donne une copie plus grande (allocateur du jeu
+  `0x6B14A0`, ancien bloc libéré par `0x6B1430`) avec les 12 fonctions d'équitation de Rean
+  (McBurn) ou de Laura (Duvalie), `Ani_HS1_Load`, un `OnChangeSkin` qui charge le paquet
+  d'équitation et les 7 clips `RIDE_HORSE` dans leur `AnimeClipTable` (fiches de `0x44`
+  octets : type, paquet, clip). Crow, Altina et Clotilde n'en ont toujours pas.
 - **Cinématiques** : l'histoire ne les attend jamais. Comme pour tout personnage, le mod donne
   la main au leader prévu par l'histoire pendant les scènes.
 
