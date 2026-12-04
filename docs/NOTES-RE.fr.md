@@ -35,6 +35,10 @@ Fonctions repérées :
 - `0x0060AE70` : `PartySelectMenu` (sélection d'équipe en partie 2).
 - `0x00540FC0` : `setLeader(mode, id)` sur l'objet terrain (message de debug « setLeader %d %d »).
 
+Toutes les fonctions du jeu que le mod appelle ou intercepte sont listées dans
+`src/addresses.h` avec leurs premiers octets. Elles sont toutes comparées au démarrage : si une
+seule diffère (autre version de l'exe), le mod ne touche à rien.
+
 ## Bloc de sauvegarde (offsets relatifs à `+0x108400`, identiques dans `saveNNN.dat`)
 
 Copie faite par `0x56F440` à partir des données en jeu (boucle `0x56F9F0`, 48 personnages).

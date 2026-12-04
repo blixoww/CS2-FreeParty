@@ -9,6 +9,7 @@
 #include <cstring>
 #include <vector>
 
+#include "addresses.h"
 #include "anipatch.h"
 #include "log.h"
 #include "patch.h"
@@ -20,7 +21,7 @@ namespace {
 //   55          push ebp
 //   8B EC       mov ebp, esp
 //   6A FF       push -1          <- 5 bytes, replaced by a jmp to SyncHook
-constexpr uintptr_t kSyncPartyActors = 0x553830;
+using addr::kSyncPartyActors;
 const uint8_t kPrologue[5] = {0x55, 0x8B, 0xEC, 0x6A, 0xFF};
 
 // thiscall (this in ecx, callee cleans no stack arg) == fastcall with a dummy edx.
@@ -56,7 +57,7 @@ void SetPreload(const game::Party& ids) { g_preload = ids; }
 namespace {
 // Actor::LoadAniScript(name, flag), thiscall, ret 8 (0x5009A0): one copy of the script per
 // actor, on the field and in battle. Prologue: 55 / 8B EC / 83 EC 48 (6 bytes) -> jmp + nop.
-constexpr uintptr_t kLoadAniScript = 0x5009A0;
+using addr::kLoadAniScript;
 const uint8_t kLoadPrologue[6] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x48};
 using LoadFn = uint32_t(__fastcall*)(void* actor, void* edx, const char* name, uint32_t flag);
 LoadFn g_loadOriginal = nullptr;
@@ -96,17 +97,15 @@ void __cdecl GameDebugPrintf(int level, const char* fmt, ...) {
 }  // namespace
 
 bool InstallGameDebugLog() {
-  constexpr uintptr_t kDebugPrintf = 0x6B12A0;  // cdecl (level, fmt, ...)
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0xB8, 0x04, 0x40, 0x00, 0x00};
-  return patch::Replace(kDebugPrintf, kPrologue, reinterpret_cast<void*>(&GameDebugPrintf),
+  return patch::Replace(addr::kDebugPrintf, kPrologue, reinterpret_cast<void*>(&GameDebugPrintf),
                         "game debug log (sent to this file)");
 }
 
 bool ChangeLeader(uint16_t id) {
-  constexpr uintptr_t kChangeLeader = 0x555980;  // thiscall(field, u16 id), ret 4
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x66, 0x39, 0x81, 0x48, 0x61};
   using ChangeLeaderFn = void(__fastcall*)(void* field, void* edx, uint32_t id);
-  if (!g_installed || id >= 48 || !patch::Matches(kChangeLeader, kPrologue)) return false;
+  if (!g_installed || id >= 48 || !patch::Matches(addr::kChangeLeader, kPrologue)) return false;
   auto* field = static_cast<uint8_t*>(game::FieldObject());
   if (!field) return false;
   // Only to a character that has an actor on this map (otherwise control would be lost).
@@ -116,7 +115,7 @@ bool ChangeLeader(uint16_t id) {
   for (uint32_t i = 0; i < n && i < 0x90 && !hasActor; ++i)
     hasActor = actors[i] && *reinterpret_cast<uint16_t*>(actors[i] + 0x3C4) == id;
   if (!hasActor) return false;
-  reinterpret_cast<ChangeLeaderFn>(kChangeLeader)(field, nullptr, id);
+  reinterpret_cast<ChangeLeaderFn>(addr::kChangeLeader)(field, nullptr, id);
   return true;
 }
 
@@ -131,10 +130,9 @@ bool EnsureLeaderInParty(const game::Party& party) {
 
 int ReleaseActorsExcept(const game::Party& keep) {
   // Field::releaseCharacter(actor): thiscall, 1 stack argument.
-  constexpr uintptr_t kReleaseCharacter = 0x553640;
   static const uint8_t kReleasePrologue[6] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x54};
   using ReleaseFn = void(__fastcall*)(void* field, void* edx, void* actor);
-  if (!g_installed || !patch::Matches(kReleaseCharacter, kReleasePrologue)) return 0;
+  if (!g_installed || !patch::Matches(addr::kReleaseCharacter, kReleasePrologue)) return 0;
   auto* field = static_cast<uint8_t*>(game::FieldObject());
   if (!field) return 0;
 
@@ -166,7 +164,7 @@ int ReleaseActorsExcept(const game::Party& keep) {
     if (!present) continue;
     Log("releasing actor of char %u (no longer needed)",
         *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(a) + 0x3C4));
-    reinterpret_cast<ReleaseFn>(kReleaseCharacter)(field, nullptr, a);
+    reinterpret_cast<ReleaseFn>(addr::kReleaseCharacter)(field, nullptr, a);
     ++released;
   }
   return released;

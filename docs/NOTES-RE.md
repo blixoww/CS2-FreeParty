@@ -35,6 +35,10 @@ Functions found:
 - `0x0060AE70`: `PartySelectMenu` (party selection in part 2).
 - `0x00540FC0`: `setLeader(mode, id)` on the field object (debug message "setLeader %d %d").
 
+Every game function the mod calls or hooks is listed in `src/addresses.h` with its first
+bytes. They are all compared at start-up: if one differs (another build of the exe), the mod
+touches nothing.
+
 ## Save block (offsets relative to `+0x108400`, the same in `saveNNN.dat`)
 
 Copy made by `0x56F440` from the live data (loop `0x56F9F0`, 48 characters).

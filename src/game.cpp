@@ -9,14 +9,14 @@
 #include <vector>
 
 #include "characters.h"
+#include "addresses.h"
 #include "log.h"
 #include "patch.h"
 
 namespace game {
 namespace {
 
-// --- ed8_2_PC_US.exe (Steam, md5 a970b1eeabfde716156db0dab17d7ef3), no ASLR ---------
-constexpr uintptr_t kGameObjectPtr = 0xA7D454;  // global pointer to the game object
+// Addresses of the game's code and its global pointer: addresses.h.
 
 // Offsets inside the game object.
 constexpr uint32_t kOffParty = 0x18259C;    // dyn array {u32 count|flag, u16* ids}
@@ -59,47 +59,11 @@ struct DynArrayU16 {
   uint16_t* data;
 };
 
-struct Signature {
-  uintptr_t address;
-  const char* bytes;
-  size_t size;
-};
-
-// Code we rely on; if any of it differs, the exe is not the expected build.
-const Signature kSignatures[] = {
-    {0x57A9F0, "\x55\x8B\xEC\x8B\x91\x9C\x25\x18\x00", 9},  // IsInParty: [ecx+0x18259C]
-    {0x60AF20, "\x8B\x0D\x54\xD4\xA7\x00", 6},              // mov ecx, [0xA7D454]
-    {0x56FDB2, "\x66\x89\x84\x4F\x6A\x04\x00\x00", 8},      // save: party -> block+0x46A
-    // Start of every engine function the mod calls (field attacks, actors, effects...).
-    {0x4DB220, "\x55\x8B\xEC\xF3\x0F\x10\x45\x08\xF3\x0F", 10},  // camera shake
-    {0x4FDC80, "\x56\x8B\xF1\xE8\x18\x00\x00\x00\x81\x8E", 10},  // HideActor
-    {0x4FDDE0, "\x56\x8B\xF1\xE8\x18\x00\x00\x00\x81\xA6", 10},  // ShowActor
-    {0x5005F0, "\x8B\x81\x90\x09\x00\x00\x85\xC0\x74\x0F", 10},  // "special monster" test
-    {0x500630, "\x55\x8B\xEC\x83\xEC\x44\xA1\x30\x06\x9F", 10},  // "much weaker monster" test
-    {0x5009A0, "\x55\x8B\xEC\x83\xEC\x48\xA1\x30\x06\x9F", 10},  // LoadAniScript
-    {0x501590, "\x55\x8B\xEC\x56\x8B\xF1\x0F\xB7\x86\x9A", 10},  // set actor state
-    {0x501760, "\x55\x8B\xEC\x51\x8B\x45\x08\x53\x56\x8B", 10},  // PlayAniFunction
-    {0x504220, "\x55\x8B\xEC\x8B\x89\xFC\x09\x00\x00\x85", 10},  // defeated monster disappears
-    {0x5283E0, "\x55\x8B\xEC\x53\x57\x8B\x7D\x1C\x8B\xD9", 10},  // play an effect
-    {0x5335F0, "\xA1\x54\xD4\xA7\x00\x8B\x80\xC8\x09\x00", 10},  // shake target getter
-    {0x533600, "\xA1\x54\xD4\xA7\x00\x05\xF0\x26\x00\x00", 10},  // effect manager getter
-    {0x54D780, "\x55\x8B\xEC\x83\xEC\x54\xA1\x30\x06\x9F", 10},  // defeated monster rewards
-    {0x555980, "\x55\x8B\xEC\x8B\x45\x08\x66\x39\x81\x48", 10},  // ChangeLeader
-    {0x57C9D0, "\x55\x8B\xEC\x56\x8B\x75\x08\xB8\xFF\xFF", 10},  // play a sound
-    {0x5828C0, "\x55\x8B\xEC\x8B\x45\x08\x83\xF8\x01\x75", 10},  // pad vibration
-    {0x6079E0, "\x55\x8B\xEC\x56\x8B\x75\x08\x85\xF6\x74", 10},  // defeated monster flags
-    {0x444A00, "\x55\x8B\xEC\x83\xEC\x14\x56\x8B\xF1\x8D", 10},  // object radius
-    {0x541F10, "\x55\x8B\xEC\x83\xEC\x40\x53\x57\x8B\x7D", 10},  // line of sight
-    {0x552430, "\x55\x8B\xEC\x83\xEC\x60\x53\x56\x57\x68", 10},  // break a field object
-    {0x5960E0, "\x55\x8B\xEC\x83\xEC\x18\x53\x56\x8B\x75", 10},  // rebuild a character's arts
-    {0x533630, "\xA1\x54\xD4\xA7\x00\x05\xE8\x37\x18\x00", 10},  // party data getter
-};
-
 alignas(16) uint16_t g_partyBuf[16];
 alignas(16) uint16_t g_reserveBuf[16];
 alignas(16) uint16_t g_craftBuf[kMaxCharId][2][16];
 
-uint8_t* Obj() { return *reinterpret_cast<uint8_t**>(kGameObjectPtr); }
+uint8_t* Obj() { return *reinterpret_cast<uint8_t**>(addr::kGameObjectPtr); }
 
 // Never dereference a pointer that is not committed, readable memory.
 // One byte of each page of the range is read through ReadProcessMemory on our own process: it
@@ -147,7 +111,7 @@ void WriteArray(uint32_t off, uint16_t* buf, const Party& ids) {
 }  // namespace
 
 bool CheckVersion(std::string* why) {
-  for (const auto& s : kSignatures) {
+  for (const auto& s : addr::kCode) {
     if (IsBadReadPtr(reinterpret_cast<void*>(s.address), s.size) ||
         !patch::Matches(s.address, reinterpret_cast<const uint8_t*>(s.bytes), s.size)) {
       char msg[128];
@@ -276,11 +240,10 @@ void* FindFieldActor(uint16_t id) {
 }
 
 bool LoadActorAniScript(void* actor, const char* name) {
-  constexpr uintptr_t kLoadAni = 0x5009A0;  // thiscall(actor, const char* name, int), ret 8
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x48, 0xA1, 0x30, 0x06, 0x9F};
-  if (!actor || !patch::Matches(kLoadAni, kPrologue)) return false;
+  if (!actor || !patch::Matches(addr::kLoadAniScript, kPrologue)) return false;
   using LoadAniFn = void(__fastcall*)(void* actor, void* edx, const char* name, int flag);
-  reinterpret_cast<LoadAniFn>(kLoadAni)(actor, nullptr, name, 0);
+  reinterpret_cast<LoadAniFn>(addr::kLoadAniScript)(actor, nullptr, name, 0);
   return true;
 }
 
@@ -295,8 +258,8 @@ bool CallActorNoArg(uintptr_t fn, void* actor) {
 }
 }  // namespace
 
-bool ShowActor(void* actor) { return CallActorNoArg(0x4FDDE0, actor); }
-bool HideActor(void* actor) { return CallActorNoArg(0x4FDC80, actor); }
+bool ShowActor(void* actor) { return CallActorNoArg(addr::kShowActor, actor); }
+bool HideActor(void* actor) { return CallActorNoArg(addr::kHideActor, actor); }
 
 float EnsureFieldAttackReach(uint16_t id) {
   constexpr size_t kRec = 0x28;
@@ -653,9 +616,9 @@ bool RebuildArts(uint16_t id) {
   if (!Ready() || id >= kMaxCharId) return false;
   using Getter = void*(__cdecl*)();
   using Rebuild = void(__thiscall*)(void* party, uint32_t id);
-  void* party = reinterpret_cast<Getter>(0x533630)();
+  void* party = reinterpret_cast<Getter>(addr::kPartyData)();
   if (!party) return false;
-  reinterpret_cast<Rebuild>(0x5960E0)(party, id);
+  reinterpret_cast<Rebuild>(addr::kRebuildArts)(party, id);
   return true;
 }
 
@@ -703,20 +666,20 @@ void HitFeedback(uint8_t* m, const float* attacker, int state, bool strong) {
                                         void*, void*, void*, void*, void*, void*, void*);
   using Shake = void(__thiscall*)(void* camera, float, float, float, float, float);
   using Vibrate = void(__thiscall*)(void* game, int kind, int);
-  void* effects = reinterpret_cast<Getter>(0x533600)();
+  void* effects = reinterpret_cast<Getter>(addr::kEffectManager)();
   void* spark = *reinterpret_cast<void**>(game + 0x1057B8);
   void* stunned = *reinterpret_cast<void**>(game + 0x1057C8);
   if (effects && spark)
-    reinterpret_cast<PlayEffect>(0x5283E0)(effects, nullptr, nullptr, pos, nullptr, scale, spark, nullptr, nullptr,
+    reinterpret_cast<PlayEffect>(addr::kPlayEffect)(effects, nullptr, nullptr, pos, nullptr, scale, spark, nullptr, nullptr,
                                           nullptr, nullptr, nullptr, nullptr, nullptr);
   if (effects && stunned && (state == 6 || state == 8))
-    reinterpret_cast<PlayEffect>(0x5283E0)(effects, nullptr, nullptr, pos, nullptr, nullptr, stunned, nullptr,
+    reinterpret_cast<PlayEffect>(addr::kPlayEffect)(effects, nullptr, nullptr, pos, nullptr, nullptr, stunned, nullptr,
                                           nullptr, nullptr, nullptr, nullptr, nullptr, nullptr);
-  if (void* camera = reinterpret_cast<Getter>(0x5335F0)()) {
-    if (strong) reinterpret_cast<Shake>(0x4DB220)(camera, 0.1f, 0.2f, 0.1f, 0.0f, 0.2f);
-    else reinterpret_cast<Shake>(0x4DB220)(camera, 0.05f, 0.05f, 0.05f, 0.0f, 0.1f);
+  if (void* camera = reinterpret_cast<Getter>(addr::kShakeTarget)()) {
+    if (strong) reinterpret_cast<Shake>(addr::kCameraShake)(camera, 0.1f, 0.2f, 0.1f, 0.0f, 0.2f);
+    else reinterpret_cast<Shake>(addr::kCameraShake)(camera, 0.05f, 0.05f, 0.05f, 0.0f, 0.1f);
   }
-  reinterpret_cast<Vibrate>(0x5828C0)(game, strong ? 3 : 1, 0);
+  reinterpret_cast<Vibrate>(addr::kPadVibration)(game, strong ? 3 : 1, 0);
 }
 
 // What the game plays when a field attack defeats a monster: its "defeated" effect at full
@@ -732,13 +695,13 @@ void DefeatFeedback(uint8_t* m) {
   using PlayEffect = void*(__thiscall*)(void* mgr, void*, void*, float* pos, void*, float* scale, void* effect,
                                         void*, void*, void*, void*, void*, uintptr_t, void*);
   using Shake = void(__thiscall*)(void* camera, float, float, float, float, float);
-  void* effects = reinterpret_cast<Getter>(0x533600)();
+  void* effects = reinterpret_cast<Getter>(addr::kEffectManager)();
   void* defeated = *reinterpret_cast<void**>(game + 0x1057BC);
   if (effects && defeated)
-    reinterpret_cast<PlayEffect>(0x5283E0)(effects, nullptr, nullptr, pos, nullptr, scale, defeated, nullptr,
+    reinterpret_cast<PlayEffect>(addr::kPlayEffect)(effects, nullptr, nullptr, pos, nullptr, scale, defeated, nullptr,
                                           nullptr, nullptr, nullptr, nullptr, 0x100, nullptr);
-  if (void* camera = reinterpret_cast<Getter>(0x5335F0)())
-    reinterpret_cast<Shake>(0x4DB220)(camera, 0.1f, 0.2f, 0.1f, 0.0f, 0.2f);
+  if (void* camera = reinterpret_cast<Getter>(addr::kShakeTarget)())
+    reinterpret_cast<Shake>(addr::kCameraShake)(camera, 0.1f, 0.2f, 0.1f, 0.0f, 0.2f);
 }
 }  // namespace
 
@@ -767,8 +730,8 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
   using Thiscall0 = bool(__thiscall*)(void*);
   using WeakTest = bool(__thiscall*)(void* monster, void* player, int);
   using SetState = void(__thiscall*)(void* actor, int state, int force);
-  const bool weak = reinterpret_cast<WeakTest>(0x500630)(m, player, 0);   // big level gap
-  const bool special = reinterpret_cast<Thiscall0>(0x5005F0)(m);
+  const bool weak = reinterpret_cast<WeakTest>(addr::kMuchWeaker)(m, player, 0);   // big level gap
+  const bool special = reinterpret_cast<Thiscall0>(addr::kSpecialMonster)(m);
   auto* data = *reinterpret_cast<int**>(m + 0xA00);
   const bool boss = data && *data == 2;
   const uint8_t step = field[0x6158] < 2 ? field[0x6158] : 0;
@@ -784,9 +747,9 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
       using Cdecl2 = void(__cdecl*)(void*, int);
       using Remove = void(__thiscall*)(void* actor, int, int);
       using Defeat = void(__thiscall*)(void* field, void* player, void* monster);
-      reinterpret_cast<Cdecl2>(0x6079E0)(m, 0xA2);
-      reinterpret_cast<Remove>(0x504220)(m, 0xFF, 0);
-      reinterpret_cast<Defeat>(0x54D780)(field, player, m);
+      reinterpret_cast<Cdecl2>(addr::kMonsterFlags)(m, 0xA2);
+      reinterpret_cast<Remove>(addr::kMonsterDisappears)(m, 0xFF, 0);
+      reinterpret_cast<Defeat>(addr::kMonsterRewards)(field, player, m);
       what = "defeated";
     } else if (st != 6) {
       state = 6;
@@ -819,12 +782,12 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
   if (state) HitFeedback(m, p, state, state == 6 || state == 8);
   if (state) {
     *reinterpret_cast<uint16_t*>(m + 0x99A) = static_cast<uint16_t>(state);
-    reinterpret_cast<SetState>(0x501590)(m, state, 1);
+    reinterpret_cast<SetState>(addr::kSetActorState)(m, state, 1);
     *reinterpret_cast<float*>(m + 0x9A8) = time;
   }
   // The blow's sound (the game plays it from the hit; the stun has its own).
   using PlaySe = void(__thiscall*)(void* game, int id, float volume, float, float, float, int, int, int, int, int);
-  reinterpret_cast<PlaySe>(0x57C9D0)(Obj(), 0x36CB, 1.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, 0);
+  reinterpret_cast<PlaySe>(addr::kPlaySound)(Obj(), 0x36CB, 1.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0, 0);
   Log("field attack: char %u -> monster %u %s (state %d, %.1f s)", attackerId, mid, what, state, time);
   return true;
 }
@@ -832,12 +795,11 @@ bool HitFieldMonster(void* monster, uint16_t attackerId) {
 bool RunActorAni(void* actor, const char* function, int slot) {
   // Actor::PlayAniFunction: thiscall, 9 stack arguments (ret 0x24). Called exactly like the
   // game starts "AniFieldAttack" (0x556D5E): (slot 0, name, 0, 1, 1, 0, -1.0f, 1.0f, 0).
-  constexpr uintptr_t kPlayAni = 0x501760;
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x51, 0x8B, 0x45, 0x08, 0x53, 0x56, 0x8B};
-  if (!actor || !patch::Matches(kPlayAni, kPrologue)) return false;
+  if (!actor || !patch::Matches(addr::kPlayAniFunction, kPrologue)) return false;
   using PlayAniFn = char(__fastcall*)(void* actor, void* edx, int slot, const char* name, int a3, int a4,
                                       int a5, int a6, float f7, float f8, int a9);
-  return reinterpret_cast<PlayAniFn>(kPlayAni)(actor, nullptr, slot, function, 0, 1, 1, 0, -1.0f, 1.0f, 0) != 0;
+  return reinterpret_cast<PlayAniFn>(addr::kPlayAniFunction)(actor, nullptr, slot, function, 0, 1, 1, 0, -1.0f, 1.0f, 0) != 0;
 }
 
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
@@ -940,12 +902,12 @@ bool HitFieldObject(uint16_t attackerId) {
     const auto* q = reinterpret_cast<const float*>(o + 0xDC);
     const float dx = q[0] - p[0], dz = q[2] - p[2];
     const float d2 = dx * dx + dz * dz;
-    const float radius = reinterpret_cast<Radius>(0x444A00)(o);
+    const float radius = reinterpret_cast<Radius>(addr::kObjectRadius)(o);
     const float limit = reach + radius + 0.5f;
     if (fabsf(q[1] - p[1]) > 1.5f || d2 > limit * limit) continue;
     if (d2 > 0.25f && dx * fx + dz * fz < 0.0f) continue;  // behind the player
     if (best && d2 >= bestD2) continue;
-    if (!reinterpret_cast<InSight>(0x541F10)(field, player, o)) continue;
+    if (!reinterpret_cast<InSight>(addr::kLineOfSight)(field, player, o)) continue;
     best = o;
     bestD2 = d2;
     bestRadius = radius;
@@ -976,7 +938,7 @@ bool HitFieldObject(uint16_t attackerId) {
   float dx = p[0] - q[0], dz = p[2] - q[2];
   const float len2 = sqrtf(dx * dx + dz * dz);
   if (len2 > 0.001f) { dx /= len2; dz /= len2; }
-  reinterpret_cast<Break>(0x552430)(field, best, bonus, q[0] + dx * bestRadius * 0.5f, q[1],
+  reinterpret_cast<Break>(addr::kBreakObject)(field, best, bonus, q[0] + dx * bestRadius * 0.5f, q[1],
                                     q[2] + dz * bestRadius * 0.5f, 0.0f);
   Log("field attack: char %u broke object %s (bonus %d)", attackerId, name && len ? name : "?", bonus);
   return true;
