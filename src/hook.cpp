@@ -11,6 +11,7 @@
 
 #include "anipatch.h"
 #include "log.h"
+#include "patch.h"
 
 namespace hook {
 namespace {
@@ -42,31 +43,11 @@ void __fastcall SyncHook(void* field, void* edx) {
 }  // namespace
 
 bool InstallPartyActorHook() {
-  auto* target = reinterpret_cast<uint8_t*>(kSyncPartyActors);
   if (g_installed) return true;
-  if (memcmp(target, kPrologue, sizeof(kPrologue)) != 0) {
-    Log("actor hook: unexpected bytes at 0x%08X, not installed", static_cast<unsigned>(kSyncPartyActors));
-    return false;
-  }
-  auto* tramp = static_cast<uint8_t*>(
-      VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+  void* tramp = patch::InstallHook(kSyncPartyActors, kPrologue, reinterpret_cast<void*>(&SyncHook), "actor hook");
   if (!tramp) return false;
-  memcpy(tramp, target, 5);
-  tramp[5] = 0xE9;  // jmp target+5
-  *reinterpret_cast<int32_t*>(tramp + 6) = static_cast<int32_t>((target + 5) - (tramp + 10));
-  FlushInstructionCache(GetCurrentProcess(), tramp, 16);
   g_original = reinterpret_cast<SyncFn>(tramp);
-
-  DWORD old;
-  if (!VirtualProtect(target, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
-  uint8_t patch[5] = {0xE9};
-  *reinterpret_cast<int32_t*>(patch + 1) =
-      static_cast<int32_t>(reinterpret_cast<uint8_t*>(&SyncHook) - (target + 5));
-  memcpy(target, patch, 5);
-  VirtualProtect(target, 5, old, &old);
-  FlushInstructionCache(GetCurrentProcess(), target, 5);
   g_installed = true;
-  Log("actor hook installed at 0x%08X", static_cast<unsigned>(kSyncPartyActors));
   return true;
 }
 
@@ -88,29 +69,10 @@ uint32_t __fastcall LoadHook(void* actor, void* edx, const char* name, uint32_t 
 }  // namespace
 
 bool InstallScriptLoadHook() {
-  static bool installed = false;
-  auto* target = reinterpret_cast<uint8_t*>(kLoadAniScript);
-  if (installed) return true;
-  if (memcmp(target, kLoadPrologue, sizeof(kLoadPrologue)) != 0) {
-    Log("script hook: unexpected bytes at 0x%08X, not installed", static_cast<unsigned>(kLoadAniScript));
-    return false;
-  }
-  auto* tramp = static_cast<uint8_t*>(VirtualAlloc(nullptr, 16, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE));
+  if (g_loadOriginal) return true;
+  void* tramp = patch::InstallHook(kLoadAniScript, kLoadPrologue, reinterpret_cast<void*>(&LoadHook), "script hook");
   if (!tramp) return false;
-  memcpy(tramp, target, 6);
-  tramp[6] = 0xE9;  // jmp target+6
-  *reinterpret_cast<int32_t*>(tramp + 7) = static_cast<int32_t>((target + 6) - (tramp + 11));
-  FlushInstructionCache(GetCurrentProcess(), tramp, 16);
   g_loadOriginal = reinterpret_cast<LoadFn>(tramp);
-  DWORD old;
-  if (!VirtualProtect(target, 6, PAGE_EXECUTE_READWRITE, &old)) return false;
-  uint8_t patch[6] = {0xE9, 0, 0, 0, 0, 0x90};
-  *reinterpret_cast<int32_t*>(patch + 1) = static_cast<int32_t>(reinterpret_cast<uint8_t*>(&LoadHook) - (target + 5));
-  memcpy(target, patch, 6);
-  VirtualProtect(target, 6, old, &old);
-  FlushInstructionCache(GetCurrentProcess(), target, 6);
-  installed = true;
-  Log("script hook installed at 0x%08X", static_cast<unsigned>(kLoadAniScript));
   return true;
 }
 
@@ -136,27 +98,15 @@ void __cdecl GameDebugPrintf(int level, const char* fmt, ...) {
 bool InstallGameDebugLog() {
   constexpr uintptr_t kDebugPrintf = 0x6B12A0;  // cdecl (level, fmt, ...)
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0xB8, 0x04, 0x40, 0x00, 0x00};
-  auto* target = reinterpret_cast<uint8_t*>(kDebugPrintf);
-  if (memcmp(target, kPrologue, sizeof(kPrologue)) != 0) return false;
-  DWORD old;
-  if (!VirtualProtect(target, 5, PAGE_EXECUTE_READWRITE, &old)) return false;
-  uint8_t patch[5] = {0xE9};
-  *reinterpret_cast<int32_t*>(patch + 1) =
-      static_cast<int32_t>(reinterpret_cast<uint8_t*>(&GameDebugPrintf) - (target + 5));
-  memcpy(target, patch, 5);
-  VirtualProtect(target, 5, old, &old);
-  FlushInstructionCache(GetCurrentProcess(), target, 5);
-  Log("game debug log redirected to this file");
-  return true;
+  return patch::Replace(kDebugPrintf, kPrologue, reinterpret_cast<void*>(&GameDebugPrintf),
+                        "game debug log (sent to this file)");
 }
 
 bool ChangeLeader(uint16_t id) {
   constexpr uintptr_t kChangeLeader = 0x555980;  // thiscall(field, u16 id), ret 4
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x8B, 0x45, 0x08, 0x66, 0x39, 0x81, 0x48, 0x61};
   using ChangeLeaderFn = void(__fastcall*)(void* field, void* edx, uint32_t id);
-  if (!g_installed || id >= 48 ||
-      memcmp(reinterpret_cast<void*>(kChangeLeader), kPrologue, sizeof(kPrologue)) != 0)
-    return false;
+  if (!g_installed || id >= 48 || !patch::Matches(kChangeLeader, kPrologue)) return false;
   auto* field = static_cast<uint8_t*>(game::FieldObject());
   if (!field) return false;
   // Only to a character that has an actor on this map (otherwise control would be lost).
@@ -184,7 +134,7 @@ int ReleaseActorsExcept(const game::Party& keep) {
   constexpr uintptr_t kReleaseCharacter = 0x553640;
   static const uint8_t kReleasePrologue[6] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x54};
   using ReleaseFn = void(__fastcall*)(void* field, void* edx, void* actor);
-  if (!g_installed || memcmp(reinterpret_cast<void*>(kReleaseCharacter), kReleasePrologue, 6) != 0) return 0;
+  if (!g_installed || !patch::Matches(kReleaseCharacter, kReleasePrologue)) return 0;
   auto* field = static_cast<uint8_t*>(game::FieldObject());
   if (!field) return 0;
 

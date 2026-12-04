@@ -10,6 +10,7 @@
 
 #include "characters.h"
 #include "log.h"
+#include "patch.h"
 
 namespace game {
 namespace {
@@ -148,7 +149,7 @@ void WriteArray(uint32_t off, uint16_t* buf, const Party& ids) {
 bool CheckVersion(std::string* why) {
   for (const auto& s : kSignatures) {
     if (IsBadReadPtr(reinterpret_cast<void*>(s.address), s.size) ||
-        memcmp(reinterpret_cast<void*>(s.address), s.bytes, s.size) != 0) {
+        !patch::Matches(s.address, reinterpret_cast<const uint8_t*>(s.bytes), s.size)) {
       char msg[128];
       wsprintfA(msg, "signature mismatch at 0x%08X", static_cast<unsigned>(s.address));
       if (why) *why = msg;
@@ -277,7 +278,7 @@ void* FindFieldActor(uint16_t id) {
 bool LoadActorAniScript(void* actor, const char* name) {
   constexpr uintptr_t kLoadAni = 0x5009A0;  // thiscall(actor, const char* name, int), ret 8
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x83, 0xEC, 0x48, 0xA1, 0x30, 0x06, 0x9F};
-  if (!actor || memcmp(reinterpret_cast<void*>(kLoadAni), kPrologue, sizeof(kPrologue)) != 0) return false;
+  if (!actor || !patch::Matches(kLoadAni, kPrologue)) return false;
   using LoadAniFn = void(__fastcall*)(void* actor, void* edx, const char* name, int flag);
   reinterpret_cast<LoadAniFn>(kLoadAni)(actor, nullptr, name, 0);
   return true;
@@ -287,7 +288,7 @@ namespace {
 bool CallActorNoArg(uintptr_t fn, void* actor) {
   // Both start with: push esi; mov esi, ecx; call +0x18 (show) / call 0x4FDCA0 (hide).
   static const uint8_t kPrologue[] = {0x56, 0x8B, 0xF1, 0xE8, 0x18, 0x00, 0x00, 0x00};
-  if (!actor || memcmp(reinterpret_cast<void*>(fn), kPrologue, sizeof(kPrologue)) != 0) return false;
+  if (!actor || !patch::Matches(fn, kPrologue)) return false;
   using Fn = void(__fastcall*)(void* actor, void* edx);
   reinterpret_cast<Fn>(fn)(actor, nullptr);
   return true;
@@ -833,7 +834,7 @@ bool RunActorAni(void* actor, const char* function, int slot) {
   // game starts "AniFieldAttack" (0x556D5E): (slot 0, name, 0, 1, 1, 0, -1.0f, 1.0f, 0).
   constexpr uintptr_t kPlayAni = 0x501760;
   static const uint8_t kPrologue[] = {0x55, 0x8B, 0xEC, 0x51, 0x8B, 0x45, 0x08, 0x53, 0x56, 0x8B};
-  if (!actor || memcmp(reinterpret_cast<void*>(kPlayAni), kPrologue, sizeof(kPrologue)) != 0) return false;
+  if (!actor || !patch::Matches(kPlayAni, kPrologue)) return false;
   using PlayAniFn = char(__fastcall*)(void* actor, void* edx, int slot, const char* name, int a3, int a4,
                                       int a5, int a6, float f7, float f8, int a9);
   return reinterpret_cast<PlayAniFn>(kPlayAni)(actor, nullptr, slot, function, 0, 1, 1, 0, -1.0f, 1.0f, 0) != 0;
