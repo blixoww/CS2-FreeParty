@@ -56,6 +56,7 @@ file is modified.
 | Weapon | `t_item.tbl` | yes | 2 weapons built (section 2.3) |
 | Menu and battle portraits | `I_CHR_0NN`… | yes | images shipped in the data pack (section 2.5) |
 | Link animations | their animation script | yes | added on load (section 2.6) |
+| Ladder animations | their animation script | yes | borrowed from a character of the same build (section 2.7) |
 | Field attack | their animation script | yes | their battle attack played on the field |
 
 ### 2.1 The battle status
@@ -162,6 +163,25 @@ one copy per actor. On each copy of `npc071` or `npc073`:
   offsets in their own file**: copied as is, they sent Duvalie's script to address 1 during a
   rush (crash).
 
+### 2.7 Ladders
+
+They climbed ladders standing still. The game climbs with the scenes `AniClimbUp` /
+`AniClimbDown` (`system.dat`), which play the clips `FIELD_CLIMB_UP_START`, `FIELD_CLIMB_UP` and
+`FIELD_CLIMB_UP_END` on the controlled character. Each playable character has them in its field
+package (`C_PLY000_DF1` for Rean); Altina, Crow, McBurn and Duvalie do not.
+
+- A clip is looked up in the script's `AnimeClipTable` (records of `0x44` bytes: category,
+  package, clip; category 0 ends it), then played as `<package model>_CLIP_<clip>` from that
+  package (`0x4F8460`). The package's name gives the symbol, not the actor's: a clip plays on
+  any skeleton of the same family, as the shared event packages (`C_NPCX98_EV0` male,
+  `C_NPCX99_EV0` female) already do.
+- The mod adds the 3 records, category 1 (field), from Rean's package for McBurn and Crow,
+  Laura's for Duvalie and Millium's for Altina (the same size). Any other playable character
+  without ladder clips would get Rean's or Laura's, after its skeleton family.
+- **When**: `LoadAniScript` (`0x5009A0`) loads the field packages itself before returning
+  (`0x4F95E0`, then `0x4F8460` with category 1). Records added after it are never loaded:
+  the mod hooks `0x4F95E0` and points `AnimeClipTable` at a longer copy just before.
+
 ## 3. Known limits
 
 - **New, little tested**: battles, crafts, arts, links and the field attack were checked one
@@ -174,7 +194,8 @@ one copy per actor. On each copy of `npc071` or `npc073`:
   mounting, which left a rider running on foot with no horse: on horseback and during horse
   events, control is now always kept. Their scripts have no riding animation, so there is no
   rider pose for them. I tried giving them Rean's and Laura's (a copy of the script with the
-  riding functions and the `RIDE_HORSE` clips): nothing showed, so I removed that code. Crow, Altina and Clotilde are in the same case.
+  riding functions and the `RIDE_HORSE` clips): nothing showed, so I removed that code. Crow,
+  Altina and Clotilde are in the same case.
 - **Cutscenes**: the story never expects them. As for every character, the mod hands control
   to the story's leader during scenes.
 

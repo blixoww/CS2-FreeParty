@@ -164,6 +164,12 @@ craft.
 déplacés dans un tremplin) pour ajouter les animations de lien aux copies de McBurn et Duvalie
 après le chargement.
 
+Avant de rendre la main, il charge les paquets de l'acteur (`0x4F95E0`, thiscall, `ret 4` :
+modèle, puis `0x4F8460` avec la catégorie 1, les paquets de terrain de l'`AnimeClipTable`).
+**Intercepté par le mod** aussi, pour ajouter les clips d'échelle avant ce chargement.
+`0x4F8460(nom, ?, liste, catégorie, drapeau)` construit les symboles des clips en
+`<nom du paquet jusqu'à son dernier '_'>_CLIP_<clip>` (format en `0x8F7560`).
+
 Les entrées de la table des noms sont des positions sur 16 bits dans le script : une fonction ne
 peut être renommée qu'avec les chaînes du script lui-même (les noms de fonctions de test
 inutilisées donnent la place).

@@ -17,7 +17,7 @@ write of the game's memory happens on the game's main thread (`core.cpp`).
 | `characters.h` | Characters (`kChars`), one sheet per enemy made playable (`kEnemies`: script, donor, weapon, crafts, links, portraits), starter quartz |
 | `addresses.h` | Every game function the mod calls or hooks, with its first bytes (checked at start-up) |
 | `patch.cpp` / `patch.h` | Patching the game's code: hooks, checks of the original bytes |
-| `hook.cpp` | The hooks: actor sync (`0x553830`), script loader (`0x5009A0`), game debug log; leader change, actor release |
+| `hook.cpp` | The hooks: actor sync (`0x553830`), script loader (`0x5009A0`), animation packages (`0x4F95E0`), game debug log; leader change, actor release |
 | `game.h` | Access to the game's data, for the rest of the mod |
 | `game_internal.h` | Game object and data layout, shared by the four files below |
 | `game.cpp` | Version check, party, field, actors |
@@ -28,6 +28,7 @@ write of the game's memory happens on the game's main thread (`core.cpp`).
 | `anifile.cpp` / `anifile.h` | Script format: functions, names, reading from disk, redirecting a function |
 | `fieldattack.cpp` | Field attacks (Clotilde, Altina and her mecha, Crow, McBurn, Duvalie) |
 | `links.cpp` | Link animations of McBurn and Duvalie |
+| `climb.cpp` | Ladder clips for the playable characters that have none (Altina, Crow, McBurn, Duvalie) |
 | `log.cpp` | `CS2FreeParty.log` |
 
 ## The installer (`installer/`, `CS2FreeParty-Setup.exe`)
@@ -44,7 +45,7 @@ write of the game's memory happens on the game's main thread (`core.cpp`).
 They cover the party rules, map events (scenes, interactions, horseback), crafts by level,
 character data, the `.ini` and the data pack. With `CS2_GAME_DIR` set to the game's folder, they
 also rewrite copies of the game's own animation scripts (field attacks of the 5 characters,
-links of McBurn and Duvalie) and check the result; without it, those two are skipped.
+links of McBurn and Duvalie, ladder clips) and check the result; without it, those two are skipped.
 
 ## Adding a game function
 

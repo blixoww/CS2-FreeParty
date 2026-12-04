@@ -57,6 +57,7 @@ qui doit changer. Aucun fichier du jeu n'est modifié.
 | Arme | `t_item.tbl` | oui | 2 armes construites (section 2.3) |
 | Portraits de menu et de combat | `I_CHR_0NN`… | oui | images livrées dans le pack de données (section 2.5) |
 | Animations de lien | leur script d'animation | oui | ajoutées au chargement (section 2.6) |
+| Animations d'échelle | leur script d'animation | oui | empruntées à un personnage de même gabarit (section 2.7) |
 | Attaque de terrain | leur script d'animation | oui | leur attaque de combat jouée sur le terrain |
 
 ### 2.1 La fiche de combat
@@ -171,6 +172,27 @@ utilisé sur le terrain et en combat, une copie par acteur. Sur chaque copie de 
   de l'attaque de McBurn, ceux de Swift Slash pour Duvalie). Les versions de Crow contiennent des
   sauts, et les sauts sont des **positions absolues dans leur propre fichier** : recopiés tels
   quels, ils envoyaient le script de Duvalie à l'adresse 1 pendant un assaut (plantage).
+
+### 2.7 Les échelles
+
+Ils montaient aux échelles debout, immobiles. Le jeu fait grimper avec les scènes `AniClimbUp` /
+`AniClimbDown` (`system.dat`), qui jouent les clips `FIELD_CLIMB_UP_START`, `FIELD_CLIMB_UP` et
+`FIELD_CLIMB_UP_END` sur le personnage contrôlé. Chaque personnage jouable les a dans son paquet
+de terrain (`C_PLY000_DF1` pour Rean) ; Altina, Crow, McBurn et Duvalie non.
+
+- Un clip est cherché dans la table `AnimeClipTable` du script (fiches de `0x44` octets :
+  catégorie, paquet, clip ; la catégorie 0 la termine), puis joué sous le nom
+  `<modèle du paquet>_CLIP_<clip>` depuis ce paquet (`0x4F8460`). C'est le nom du paquet qui donne
+  le symbole, pas celui de l'acteur : un clip se joue sur tout squelette de la même famille, comme
+  le font déjà les paquets d'événement partagés (`C_NPCX98_EV0` hommes, `C_NPCX99_EV0` femmes).
+- Le mod ajoute les 3 fiches, catégorie 1 (terrain), depuis le paquet de Rean pour McBurn et
+  Crow, celui de Laura pour Duvalie et celui de Millium pour Altina (même taille). Tout autre
+  personnage jouable sans clips d'échelle recevrait ceux de Rean ou de Laura, selon sa famille de
+  squelette.
+- **Quand** : `LoadAniScript` (`0x5009A0`) charge lui-même les paquets de terrain avant de rendre
+  la main (`0x4F95E0`, puis `0x4F8460` avec la catégorie 1). Des fiches ajoutées après ne sont
+  jamais chargées : le mod intercepte `0x4F95E0` et pointe `AnimeClipTable` vers une copie plus
+  longue juste avant.
 
 ## 3. Limites connues
 

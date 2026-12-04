@@ -78,6 +78,28 @@ bool InstallScriptLoadHook() {
 }
 
 namespace {
+// Actor: loads the packages of its AnimeClipTable (field ones, category 1), thiscall, ret 4
+// (0x4F95E0, called by LoadAniScript and on a change of look). Prologue: 55 / 8B EC / 53 / 56.
+const uint8_t kPackagesPrologue[5] = {0x55, 0x8B, 0xEC, 0x53, 0x56};
+using PackagesFn = void(__fastcall*)(void* actor, void* edx, const char* model);
+PackagesFn g_packagesOriginal = nullptr;
+
+void __fastcall PackagesHook(void* actor, void* edx, const char* model) {
+  anipatch::BeforeFieldPackages(actor);  // ladder clips first, so that their package is loaded too
+  g_packagesOriginal(actor, edx, model);
+}
+}  // namespace
+
+bool InstallFieldPackagesHook() {
+  if (g_packagesOriginal) return true;
+  void* tramp = patch::InstallHook(addr::kLoadFieldPackages, kPackagesPrologue, reinterpret_cast<void*>(&PackagesHook),
+                                   "field packages hook");
+  if (!tramp) return false;
+  g_packagesOriginal = reinterpret_cast<PackagesFn>(tramp);
+  return true;
+}
+
+namespace {
 void __cdecl GameDebugPrintf(int level, const char* fmt, ...) {
   static char last[512];
   static int lines = 0;

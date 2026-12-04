@@ -4,6 +4,7 @@
 // also run on copies of the game's own animation scripts; without it they are skipped.
 #include <windows.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <set>
@@ -265,6 +266,58 @@ void LinkScripts() {
   CHECK(crow.size() > 64 && !anipatch::RewriteLinks(crow.data()));  // Crow has his own
 }
 
+// AnimeClipTable records (0x44 bytes: category, package, clip), up to the end record.
+std::vector<std::pair<std::string, std::string>> ClipTable(const anipatch::Script& s, std::vector<uint32_t>* kinds) {
+  std::vector<std::pair<std::string, std::string>> out;
+  const uint8_t* t = Code(s, "AnimeClipTable");
+  for (size_t i = 0; t && i < 4096 && *reinterpret_cast<const uint32_t*>(t + i * 0x44); ++i) {
+    if (kinds) kinds->push_back(*reinterpret_cast<const uint32_t*>(t + i * 0x44));
+    out.push_back({std::string(reinterpret_cast<const char*>(t + i * 0x44 + 4)),
+                   std::string(reinterpret_cast<const char*>(t + i * 0x44 + 0x24))});
+  }
+  return out;
+}
+
+void LadderScripts() {
+  if (!g_haveGame) return;
+  const struct {
+    uint16_t id;
+    const char* script;
+    const char* donor;  // nullptr: has its own ladder clips
+  } chars[] = {{22, "npc070", "C_PLY009_DF1"}, {23, "npc018", "C_PLY000_DF1"}, {27, "npc071", "C_PLY000_DF1"},
+               {29, "npc073", "C_PLY003_DF1"}, {0, "ply000", nullptr},        {3, "ply003", nullptr},
+               {19, "npc016", nullptr}};
+  for (const auto& c : chars) {
+    std::vector<uint8_t> data = GameScript(c.script);
+    CHECK(data.size() > 64);
+    if (data.size() <= 64) continue;
+    anipatch::Script s;
+    CHECK(anipatch::ParseHeader(data.data(), &s));
+    const auto before = ClipTable(s, nullptr);
+    CHECK(anipatch::AddClimbClips(data.data(), 100));  // not a playable character: untouched
+    CHECK(ClipTable(s, nullptr) == before);
+    CHECK(anipatch::AddClimbClips(data.data(), c.id));
+    std::vector<uint32_t> kinds;
+    const auto after = ClipTable(s, &kinds);
+    if (!c.donor) {
+      CHECK(after == before);
+      continue;
+    }
+    // Every record kept, in order, then the 3 ladder clips from the donor's field package.
+    CHECK(after.size() == before.size() + 3);
+    if (after.size() != before.size() + 3) continue;
+    CHECK(std::equal(before.begin(), before.end(), after.begin()));
+    const char* const clips[] = {"FIELD_CLIMB_UP_START", "FIELD_CLIMB_UP", "FIELD_CLIMB_UP_END"};
+    for (size_t k = 0; k < 3; ++k) {
+      CHECK(after[before.size() + k].first == c.donor);
+      CHECK(after[before.size() + k].second == clips[k]);
+      CHECK(kinds[before.size() + k] == 1);  // field category: loaded with the actor
+    }
+    CHECK(anipatch::AddClimbClips(data.data(), c.id));  // a second time: nothing more
+    CHECK(ClipTable(s, nullptr).size() == after.size());
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -285,7 +338,8 @@ int main() {
                       {"config file", ConfigFile, false},
                       {"data pack", Pack, false},
                       {"field attacks", FieldAttackScripts, true},
-                      {"link animations", LinkScripts, true}};
+                      {"link animations", LinkScripts, true},
+                      {"ladder clips", LadderScripts, true}};
   for (const auto& s : suites) {
     if (s.needsGame && !g_haveGame) {
       printf("  %-16s skipped (CS2_GAME_DIR: game folder not set or not found)\n", s.name);

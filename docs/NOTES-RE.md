@@ -161,5 +161,10 @@ quartz position 01` equip a quartz (position = rank along `OrbLineList`, not a s
 (data at `+0xB4`); 19 callers, battle included. **Hooked by the mod** (6 bytes moved to a
 trampoline) to add link animations to McBurn's and Duvalie's copies after loading.
 
+Before returning it loads the actor's packages (`0x4F95E0`, thiscall, `ret 4`: model, then
+`0x4F8460` with category 1, the field packages of the `AnimeClipTable`). **Hooked by the mod**
+too, to add ladder clips before that load. `0x4F8460(name, ?, list, category, flag)` builds the
+clip symbols as `<package name up to its last '_'>_CLIP_<clip>` (format at `0x8F7560`).
+
 Name table entries are 16-bit offsets into the script: a function can be renamed only within
 the script's own strings (unused test function names give the room).

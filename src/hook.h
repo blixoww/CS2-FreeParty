@@ -40,4 +40,8 @@ int ReleaseActorsExcept(const game::Party& keep);
 // (anipatch::OnScriptLoaded): McBurn's and Duvalie's link animations. Main thread calls.
 bool InstallScriptLoadHook();
 
+// Hooks the loading of an actor's animation packages (0x4F95E0) to add ladder clips first
+// (anipatch::BeforeFieldPackages). Main thread calls.
+bool InstallFieldPackagesHook();
+
 }  // namespace hook

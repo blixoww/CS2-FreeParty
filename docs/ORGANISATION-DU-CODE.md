@@ -17,7 +17,7 @@ Où se trouve chaque partie du mod, pour qui veut le lire ou le modifier. Toutes
 | `characters.h` | Personnages (`kChars`), une fiche par ennemi rendu jouable (`kEnemies` : script, donneur, arme, crafts, liens, portraits), quartz de départ |
 | `addresses.h` | Toutes les fonctions du jeu que le mod appelle ou intercepte, avec leurs premiers octets (vérifiés au démarrage) |
 | `patch.cpp` / `patch.h` | Modifier le code du jeu : hooks, vérification des octets d'origine |
-| `hook.cpp` | Les hooks : synchro des acteurs (`0x553830`), chargeur de scripts (`0x5009A0`), journal du jeu ; changement de leader, libération d'acteurs |
+| `hook.cpp` | Les hooks : synchro des acteurs (`0x553830`), chargeur de scripts (`0x5009A0`), paquets d'animation (`0x4F95E0`), journal du jeu ; changement de leader, libération d'acteurs |
 | `game.h` | Accès aux données du jeu, pour le reste du mod |
 | `game_internal.h` | Objet du jeu et disposition des données, partagés par les quatre fichiers suivants |
 | `game.cpp` | Vérification de version, équipe, terrain, acteurs |
@@ -28,6 +28,7 @@ Où se trouve chaque partie du mod, pour qui veut le lire ou le modifier. Toutes
 | `anifile.cpp` / `anifile.h` | Format des scripts : fonctions, noms, lecture sur disque, redirection d'une fonction |
 | `fieldattack.cpp` | Attaques de terrain (Clotilde, Altina et son méca, Crow, McBurn, Duvalie) |
 | `links.cpp` | Animations de lien de McBurn et Duvalie |
+| `climb.cpp` | Clips d'échelle des personnages jouables qui n'en ont pas (Altina, Crow, McBurn, Duvalie) |
 | `log.cpp` | `CS2FreeParty.log` |
 
 ## L'installateur (`installer/`, `CS2FreeParty-Setup.exe`)
@@ -44,8 +45,8 @@ Où se trouve chaque partie du mod, pour qui veut le lire ou le modifier. Toutes
 compilé. Ils couvrent les règles d'équipe, les événements de carte (scènes, interactions,
 cheval), les crafts par niveau, les données des personnages, le `.ini` et le pack de données.
 Avec `CS2_GAME_DIR` réglé sur le dossier du jeu, ils réécrivent aussi des copies des scripts
-d'animation du jeu (attaques de terrain des 5 personnages, liens de McBurn et Duvalie) et
-vérifient le résultat ; sans lui, ces deux-là sont sautés.
+d'animation du jeu (attaques de terrain des 5 personnages, liens de McBurn et Duvalie, clips
+d'échelle) et vérifient le résultat ; sans lui, ces deux-là sont sautés.
 
 ## Ajouter une fonction du jeu
 

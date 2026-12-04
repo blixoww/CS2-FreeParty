@@ -23,6 +23,7 @@ constexpr uintptr_t kRebuildArts = 0x5960E0;       // rebuild a character's arts
 
 // --- actors and animation scripts ---------------------------------------------------------
 constexpr uintptr_t kLoadAniScript = 0x5009A0;  // Actor::LoadAniScript(name, flag), thiscall, ret 8 (hooked)
+constexpr uintptr_t kLoadFieldPackages = 0x4F95E0;  // Actor: loads the AnimeClipTable packages, thiscall, ret 4 (hooked)
 constexpr uintptr_t kPlayAniFunction = 0x501760;  // Actor::PlayAniFunction, thiscall, ret 0x24
 constexpr uintptr_t kShowActor = 0x4FDDE0;       // thiscall, no argument
 constexpr uintptr_t kHideActor = 0x4FDC80;       // thiscall, no argument
@@ -66,6 +67,7 @@ inline constexpr Signature kCode[] = {
     {kPartyData, "\xA1\x54\xD4\xA7\x00\x05\xE8\x37\x18\x00", 10},
     {kRebuildArts, "\x55\x8B\xEC\x83\xEC\x18\x53\x56\x8B\x75", 10},
     {kLoadAniScript, "\x55\x8B\xEC\x83\xEC\x48\xA1\x30\x06\x9F", 10},
+    {kLoadFieldPackages, "\x55\x8B\xEC\x53\x56\x57\x6A\x00\x6A\x00", 10},
     {kPlayAniFunction, "\x55\x8B\xEC\x51\x8B\x45\x08\x53\x56\x8B", 10},
     {kShowActor, "\x56\x8B\xF1\xE8\x18\x00\x00\x00\x81\xA6", 10},
     {kHideActor, "\x56\x8B\xF1\xE8\x18\x00\x00\x00\x81\x8E", 10},

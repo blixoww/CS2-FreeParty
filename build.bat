@@ -16,7 +16,7 @@ if not exist dist mkdir dist
 set "FLAGS=-std=c++17 -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -static -s"
 
 rem Sources du mod (sans dllmain.cpp, le point d'entree de la DLL), aussi liees aux tests.
-set "MOD_SRC=src\core.cpp src\game.cpp src\equipment.cpp src\tables.cpp src\fieldcombat.cpp src\hook.cpp src\patch.cpp src\anifile.cpp src\fieldattack.cpp src\links.cpp src\rules.cpp src\config.cpp src\ui.cpp src\log.cpp"
+set "MOD_SRC=src\core.cpp src\game.cpp src\equipment.cpp src\tables.cpp src\fieldcombat.cpp src\hook.cpp src\patch.cpp src\anifile.cpp src\fieldattack.cpp src\links.cpp src\climb.cpp src\rules.cpp src\config.cpp src\ui.cpp src\log.cpp"
 
 echo [0/3] Tests (tests\tests.cpp, sans lancer le jeu)
 "%CXX%" %FLAGS% -DWIN32_LEAN_AND_MEAN tests\tests.cpp %MOD_SRC% installer\pack.cpp installer\portraits.cpp ^

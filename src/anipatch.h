@@ -26,10 +26,16 @@ void HideMechaIfShown();
 // field and battle alike): gives McBurn's and Duvalie's copies the link animations they lack.
 void OnScriptLoaded(void* actor, const char* name);
 
+// Called (main thread, hook on 0x4F95E0) right before the game loads an actor's field packages
+// from its AnimeClipTable: a playable character with no ladder clips gets the records of a
+// character of the same skeleton family (climb.cpp).
+void BeforeFieldPackages(void* actor);
+
 // The script rewrites alone, on a script image in memory (`base`, writable): what
 // PrepareFieldAttack and OnScriptLoaded do to an actor's script, without the actor. True if
 // done (or already done). The tests run them on copies of the game's files.
 bool RewriteFieldAttack(uint8_t* base, uint16_t id);  // fieldattack.cpp
 bool RewriteLinks(uint8_t* base);                     // links.cpp, McBurn's and Duvalie's scripts
+bool AddClimbClips(uint8_t* base, uint16_t id);       // climb.cpp, character `id`'s script
 
 }  // namespace anipatch
