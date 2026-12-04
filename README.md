@@ -140,6 +140,7 @@ up white in it).
 | [ENEMY-CHARACTERS.md](docs/ENEMY-CHARACTERS.md) | McBurn and Duvalie: what was missing and how it is built |
 | [FIELD-ATTACKS.md](docs/FIELD-ATTACKS.md) | How the field attacks were rebuilt (dead ends included) |
 | [NOTES-RE.md](docs/NOTES-RE.md) | Technical notes and addresses of the executable |
+| [CODE-LAYOUT.md](docs/CODE-LAYOUT.md) | Where each part of the code lives, tests |
 
 ## Building
 
@@ -156,9 +157,10 @@ Produces `dist\CS2FreeParty-Setup.exe`: the installer, which contains the mod
 the repository. It is built once with `CS2FreeParty-Setup.exe /makepack "<game>" "<out.pak>"`
 on a machine that also has Trails into Reverie.
 
-Before building, `build.bat` compiles and runs `tests\tests.cpp`, without the game: party
+Before building, `build.bat` compiles and runs `tests\tests.cpp`, without running the game: party
 rules, map events (scenes, interactions, horseback), crafts by level, character data, `.ini`
-and data pack. If one check fails, nothing is built.
+and data pack (and, with `CS2_GAME_DIR` set to the game folder, the animation script
+rewrites). If one check fails, nothing is built.
 
 Custom icon (optional, never versioned): `assets\custom.ico`.
 

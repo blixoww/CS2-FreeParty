@@ -1,7 +1,7 @@
 #pragma once
-// Direct access to the party / equipment data of ed8_2_PC_US.exe.
+// Direct access to the game's data (ed8_2_PC_US.exe): party, field, actors, equipment, tables.
 // Every function here must run on the game's main thread (see core.cpp).
-// Addresses and layouts are documented in docs/NOTES-RE.md.
+// Code addresses: addresses.h; data layouts: game_internal.h and docs/NOTES-RE.md.
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -13,6 +13,8 @@ namespace game {
 
 using rules::Party;
 using rules::kMaxParty;
+
+// === game.cpp: version, party, field and actors ============================================
 
 // Checks that the running exe is the one the addresses were taken from.
 bool CheckVersion(std::string* why);
@@ -27,15 +29,24 @@ bool AltPartyActive();
 Party ReadParty();
 Party ReadReserve();
 
-// Replaces the party (and reserve list), see rules.h for what a valid party is. The ids are copied into buffers owned by the
-// mod and flagged so that the game never frees them. A player party is sanitized and
-// its reserve forced consistent; a party that came from the game (fromGame) is put back as-is.
+// Replaces the party (and reserve list), see rules.h for what a valid party is. The ids are
+// copied into buffers owned by the mod and flagged so that the game never frees them. A player
+// party is sanitized and its reserve forced consistent; a party that came from the game
+// (fromGame) is put back as-is.
 void WriteParty(const Party& party, const Party& reserve, bool fromGame);
+
+// Runs `fn` while the party array temporarily also contains `extras` (appended, max 30
+// members in total), then puts the exact previous array back. Used around the game's
+// actor sync so that extra characters get a 3D actor. No-op extension if no save is loaded.
+void WithPartyExtended(const Party& extras, const std::function<void()>& fn);
 
 // The walking character and the members you can switch to on the field are 3D "actors"
 // created when a map loads. Returns how many of the active members (first 4) have no actor
 // on the current map, or -1 if there is no field right now (battle, menu, loading...).
 int MissingFieldActors(const Party& party);
+
+// Actors on the current map created for the party (actor + 0x3C8 == 1), -1 without a field.
+int PartyActorCount();
 
 // The field ("map") object, or null when there is none / it is not readable.
 void* FieldObject();
@@ -52,31 +63,6 @@ bool InBattle();
 
 // Character id the player controls on the field (field+0x6148), 0xFFFF if no field.
 uint16_t FieldLeader();
-
-// Runs `fn` while the party array temporarily also contains `extras` (appended, max 30
-// members in total), then puts the exact previous array back. Used around the game's
-// actor sync so that extra characters get a 3D actor. No-op extension if no save is loaded.
-void WithPartyExtended(const Party& extras, const std::function<void()>& fn);
-
-struct Kit {
-  uint16_t weapon, armor, boots, masterQuartz;
-};
-
-// Gives `kit` to character `id` only if they have neither a weapon nor a master quartz
-// (i.e. they were never equipped). Returns true if something was written.
-bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
-
-// Puts master quartz `mq` in character `id`'s empty master quartz slot (a character equipped
-// before they had one in the kit). Does nothing if the slot holds anything.
-bool GiveMasterQuartzIfNone(uint16_t id, uint16_t mq);
-
-// Copies Rean's level, EXP and stats (HP..MOV) onto character `id` if they are below Rean's
-// level (never lowers anyone). Returns true if something was copied.
-bool CopyStatsFromRean(uint16_t id);
-
-// Sets the battle attack range/area (stat words 16/17) if still 0: the game only fills
-// them when the story makes the character join, so early members could not hit anything.
-bool FixAttackRangeIfZero(uint16_t id, uint8_t range, uint8_t area);
 
 // Character id of the actor the player controls on the field, 0xFFFF if none.
 uint16_t ControlledCharId(void** actorOut);
@@ -97,12 +83,58 @@ bool HideActor(void* actor);
 // way the game starts "AniFieldAttack" (0x501760). Main thread only.
 bool RunActorAni(void* actor, const char* function, int slot = 0);
 
-// Field-attack reach ([game + 0x108318]: 0x28-byte records keyed by character id, reach at
-// +8). When the player attacks on the field, the game picks the nearest monster in front of
-// them within that reach (0x556C40); a character with no record never hits anything. Adds a
-// copy of Clotilde's record (or the first one) for `id` if it has none. Returns the reach, or
-// a negative value if the table is not there. Main thread only.
-float EnsureFieldAttackReach(uint16_t id);
+// === equipment.cpp: what the mod gives (docs/CHARACTER-SETUP.md) ===========================
+
+struct Kit {
+  uint16_t weapon, armor, boots, masterQuartz;
+};
+
+// Gives `kit` to character `id` only if they have neither a weapon nor a master quartz
+// (i.e. they were never equipped). Returns true if something was written.
+bool GiveKitIfUnequipped(uint16_t id, const Kit& kit);
+
+// Puts master quartz `mq` in character `id`'s empty master quartz slot (a character equipped
+// before they had one in the kit). Does nothing if the slot holds anything.
+bool GiveMasterQuartzIfNone(uint16_t id, uint16_t mq);
+
+// Puts weapon `weapon` in character `id`'s empty weapon slot. Does nothing if it holds one.
+bool GiveWeaponIfNone(uint16_t id, uint16_t weapon);
+
+// Puts the starter quartz in character `id`'s orbment, once. `quartz` lists them by position
+// along the orbment's lines (t_orb "OrbLineList": [game+0x108328] +0x28/+0x2C, 0x14 bytes:
+// id, line, slots... 0xFFFF), as the game's scenes number them. Each goes to its slot if that
+// slot fits its element (t_orb "BaseList": +0x20/+0x24, 0x14 bytes: id, line count, the 8
+// slots' element restriction, 0 = any), otherwise to another one that fits.
+// Saved with the game in the level of slot 0 (the master quartz slot, never upgraded, 1 for
+// everyone): 2 = an earlier, partial version gave some (only the missing ones from position
+// `firstNew` on are added, into empty slots), 3 = done. A fresh character (1) gets all of them
+// only if it holds no quartz at all. Slot levels: game + 0x183F84 + (id * 9 + slot) * 2.
+// Returns the number placed.
+int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n, size_t firstNew);
+
+// The game's arts list of a character (game + 0x183E04 + id * 8, magic ids) is only rebuilt
+// when its orbment changes in the menu: rebuilt here (0x5960E0 on 0x533630(), as the game does)
+// after quartz are put in by the mod.
+bool RebuildArts(uint16_t id);
+
+// Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
+bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
+
+// Characters the story never teaches crafts to (Clotilde, Lloyd, Rixia, Altina, Crow, McBurn,
+// Duvalie): their crafts come with their level (rules::CraftsAtLevel).
+// Adds the ones their level reaches and they do not have yet; never removes any. Returns the
+// number added.
+int UnlockCraftsByLevel(uint16_t id, const uint16_t* crafts, size_t max);
+
+// Copies Rean's level, EXP and stats (HP..MOV) onto character `id` if they are below Rean's
+// level (never lowers anyone). Returns true if something was copied.
+bool CopyStatsFromRean(uint16_t id);
+
+// Sets the battle attack range/area (stat words 16/17) if still 0: the game only fills
+// them when the story makes the character join, so early members could not hit anything.
+bool FixAttackRangeIfZero(uint16_t id, uint8_t range, uint8_t area);
+
+// === tables.cpp: records added to the game's tables (docs/ENEMY-CHARACTERS.md) =============
 
 // Battle status lookup by character (0x51C700): [game+0x108318] +0x40 count / +0x44 array of
 // {u16 id, name} pairs, the name being a status record (t_status "status_p" or t_mons
@@ -124,23 +156,6 @@ int EnsureBattleStatus(uint16_t id, uint16_t donor, const char* script);
 // Returns the number of tables changed, -1 if they are not there yet. Main thread only.
 int EnsurePartyData(uint16_t id, uint16_t donor);
 
-// Puts the starter quartz in character `id`'s orbment, once. `quartz` lists them by position
-// along the orbment's lines (t_orb "OrbLineList": [game+0x108328] +0x28/+0x2C, 0x14 bytes:
-// id, line, slots... 0xFFFF), as the game's scenes number them. Each goes to its slot if that
-// slot fits its element (t_orb "BaseList": +0x20/+0x24, 0x14 bytes: id, line count, the 8
-// slots' element restriction, 0 = any), otherwise to another one that fits.
-// Saved with the game in the level of slot 0 (the master quartz slot, never upgraded, 1 for
-// everyone): 2 = an earlier, partial version gave some (only the missing ones from position
-// `firstNew` on are added, into empty slots), 3 = done. A fresh character (1) gets all of them
-// only if it holds no quartz at all. Slot levels: game + 0x183F84 + (id * 9 + slot) * 2.
-// Returns the number placed.
-int GiveQuartzIfNone(uint16_t id, const uint16_t* quartz, size_t n, size_t firstNew);
-
-// The game's arts list of a character (game + 0x183E04 + id * 8, magic ids) is only rebuilt
-// when its orbment changes in the menu: rebuilt here (0x5960E0 on 0x533630(), as the game does)
-// after quartz are put in by the mod.
-bool RebuildArts(uint16_t id);
-
 // Adds the crafts of kEnemyCrafts to the craft table, t_magic "magic": [game+0x1082EC]
 // +0x20/+0x24, 0x50 bytes, looked up by id (0x519A80). Layout (loader 0x50E670): +0 id, +2
 // character, +4 order, +0x10 name, +0x14 description, +0x18 flags, +0x1C category (30 craft,
@@ -159,8 +174,14 @@ int EnsureEnemyWeapons();
 // changes a model that is exactly `from`. Main thread only.
 int EnsureModelFixes();
 
-// Puts weapon `weapon` in character `id`'s empty weapon slot. Does nothing if it holds one.
-bool GiveWeaponIfNone(uint16_t id, uint16_t weapon);
+// Field-attack reach ([game + 0x108318]: 0x28-byte records keyed by character id, reach at
+// +8). When the player attacks on the field, the game picks the nearest monster in front of
+// them within that reach (0x556C40); a character with no record never hits anything. Adds a
+// copy of Clotilde's record (or the first one) for `id` if it has none. Returns the reach, or
+// a negative value if the table is not there. Main thread only.
+float EnsureFieldAttackReach(uint16_t id);
+
+// === fieldcombat.cpp: hits the game's collision misses (docs/FIELD-ATTACKS.md) =============
 
 // A field monster hit by `attackerId`'s field attack, decided as the game does when an attack
 // effect touches one (0x538B00), for the characters whose attack effect has no field
@@ -179,17 +200,5 @@ bool HitFieldMonster(void* monster, uint16_t attackerId);
 // in front of the player, in sight (0x541F10), is broken by 0x552430 (effect, sound, loot).
 // Returns true if one was broken. Main thread only.
 bool HitFieldObject(uint16_t attackerId);
-
-// Actors on the current map created for the party (actor + 0x3C8 == 1), -1 without a field.
-int PartyActorCount();
-
-// Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
-bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
-
-// Characters the story never teaches crafts to (Clotilde, Lloyd, Rixia, Altina, Crow, McBurn,
-// Duvalie): their crafts come with their level (rules::CraftsAtLevel).
-// Adds the ones their level reaches and they do not have yet; never removes any. Returns the
-// number added.
-int UnlockCraftsByLevel(uint16_t id, const uint16_t* crafts, size_t max);
 
 }  // namespace game

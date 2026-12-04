@@ -147,7 +147,7 @@ The animation script is loaded **as is** in memory. Its header
 (`{0x20, 0x20, functionTable, ?, nameTable, count, ?, 0xABCDEF00}`) gives a function table in
 which every entry is an **offset** from the start of the script.
 
-Redirection technique (`anipatch.cpp`):
+Redirection technique (`src/anifile.cpp`, `Redirect`):
 
 - build a new function body in `VirtualAlloc` memory;
 - write `newAddress − base` in the table (32-bit arithmetic wraps around, so it works even if
@@ -277,7 +277,7 @@ Crow (`npc018`) has **no** `AniFieldAttack` function, and no `FIELD_ATTACK` clip
 
 **McBurn and Duvalie** (`npc071`, `npc073`, see [ENEMY-CHARACTERS.md](ENEMY-CHARACTERS.md)) are
 in the same situation as Crow, and get the same treatment (`PatchBattleAttack` in
-`src/anipatch.cpp`): their battle attack played on the field, in place of an unused test
+`src/fieldattack.cpp`): their battle attack played on the field, in place of an unused test
 function. One difference: their attack plays effects that their `Init` only loads in battle, so
 the `27 0A FE FF` effect loads of their `Init` are put in front of the body; without them the
 strike had no visual effect.

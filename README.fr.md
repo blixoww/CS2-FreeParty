@@ -150,6 +150,7 @@ nouveaux personnages y apparaissent en blanc).
 | [PERSONNAGES-ENNEMIS.md](docs/PERSONNAGES-ENNEMIS.md) | McBurn et Duvalie : ce qui manquait et comment c'est construit |
 | [ATTAQUES-DE-TERRAIN.md](docs/ATTAQUES-DE-TERRAIN.md) | Comment les attaques de terrain ont été reconstruites (impasses comprises) |
 | [NOTES-RE.fr.md](docs/NOTES-RE.fr.md) | Notes techniques et adresses de l'exécutable |
+| [ORGANISATION-DU-CODE.md](docs/ORGANISATION-DU-CODE.md) | Où se trouve chaque partie du code, tests |
 
 ## Compiler
 
@@ -167,9 +168,10 @@ jamais dans le dépôt. On le fabrique une fois avec
 `CS2FreeParty-Setup.exe /makepack "<jeu>" "<sortie.pak>"` sur une machine qui a aussi Trails
 into Reverie.
 
-Avant de compiler, `build.bat` compile et lance `tests\tests.cpp`, sans le jeu : règles
+Avant de compiler, `build.bat` compile et lance `tests\tests.cpp`, sans lancer le jeu : règles
 d'équipe, événements de carte (scènes, interactions, cheval), crafts par niveau, données des
-personnages, `.ini` et pack de données. Si une vérification échoue, rien n'est compilé.
+personnages, `.ini` et pack de données (et, avec `CS2_GAME_DIR` réglé sur le dossier du jeu, la
+réécriture des scripts d'animation). Si une vérification échoue, rien n'est compilé.
 
 Icône personnalisée (optionnelle, jamais versionnée) : `assets\custom.ico`.
 

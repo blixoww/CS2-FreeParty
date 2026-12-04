@@ -1,13 +1,18 @@
-// Checks run by build.bat before anything is built: the mod's rules and data, without the game.
-// A failure stops the build. Run by hand: build\tests.exe
+// Checks run by build.bat before anything is built: the mod's rules and data, without running
+// the game. A failure stops the build. Run by hand: build\tests.exe
+// With CS2_GAME_DIR set to the game's folder, the script rewrites (field attacks, links) are
+// also run on copies of the game's own animation scripts; without it they are skipped.
 #include <windows.h>
 
 #include <cstdio>
+#include <cstring>
 #include <set>
 #include <string>
 #include <vector>
 
 #include "../installer/pack.h"
+#include "../src/anifile.h"
+#include "../src/anipatch.h"
 #include "../src/characters.h"
 #include "../src/config.h"
 #include "../src/rules.h"
@@ -163,15 +168,112 @@ void Pack() {
   CHECK(!pack::Read(bytes.data(), bytes.size(), &out));  // not a pack
 }
 
+// --- animation scripts (needs the game's files) ------------------------------------------
+
+bool g_haveGame = false;
+
+std::vector<uint8_t> GameScript(const char* name) {
+  char path[64];
+  wsprintfA(path, "data\\scripts\\ani\\dat_us\\%s.dat", name);
+  return anipatch::ReadGameFile(path);
+}
+
+const uint8_t* Code(const anipatch::Script& s, const char* fn) {
+  const int i = anipatch::FindFunction(s, fn);
+  if (i < 0) return nullptr;
+  return reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(s.base) + *anipatch::Entry(s, i));
+}
+
+void FieldAttackScripts() {
+  if (!g_haveGame) return;
+  const struct {
+    uint16_t id;
+    const char* script;
+  } chars[] = {{19, "npc016"}, {22, "npc070"}, {23, "npc018"}, {27, "npc071"}, {29, "npc073"}};
+  for (const auto& c : chars) {
+    std::vector<uint8_t> data = GameScript(c.script);
+    CHECK(data.size() > 64);
+    if (data.size() <= 64) continue;
+    CHECK(!anipatch::RewriteFieldAttack(data.data(), c.id == 19 ? 23 : 19));  // not that character's script
+    CHECK(anipatch::RewriteFieldAttack(data.data(), c.id));
+    anipatch::Script s;
+    CHECK(anipatch::ParseHeader(data.data(), &s));
+    // The field attack and the battle pack load exist and point to the new code (ending with 01).
+    const uint8_t* attack = Code(s, "AniFieldAttack");
+    const uint8_t* load = Code(s, "Ani_BT1_Load");
+    CHECK(attack && load);
+    CHECK(*anipatch::Entry(s, anipatch::FindFunction(s, "Ani_BT1_Load")) >= 0x200000);
+    if (load) {
+      size_t n = 0;
+      while (n < 4096 && !(load[n] == 0x01 && load[n + 1] == 0)) ++n;
+      CHECK(n < 4096);
+    }
+    CHECK(anipatch::RewriteFieldAttack(data.data(), c.id));  // a second time: already done
+  }
+}
+
+void LinkScripts() {
+  if (!g_haveGame) return;
+  const char* const links[] = {"AniBtlLinkAttackVoice", "AniBtlLinkLastAttack", "AniBtlLinkRushDamage",
+                               "AniBtlLinkRushStart",   "AniBtlLinkChase",      "AniBtlLinkBurst",
+                               "AniBtlLinkRush"};
+  const struct {
+    const char* script;
+    const char* rushDamage;  // own function used as AniBtlLinkRushDamage
+  } chars[] = {{"npc071", "AniBtlAttack_Damage"}, {"npc073", "AniBtlCraft03_Damage"}};
+  for (const auto& c : chars) {
+    std::vector<uint8_t> data = GameScript(c.script);
+    CHECK(data.size() > 64);
+    if (data.size() <= 64) continue;
+    anipatch::Script s;
+    CHECK(anipatch::ParseHeader(data.data(), &s));
+    // Every function name the script had, except the test functions whose names give the room.
+    std::vector<std::string> before;
+    for (uint32_t i = 0; i < s.count; ++i) {
+      const char* name = reinterpret_cast<const char*>(
+          data.data() + *reinterpret_cast<const uint16_t*>(data.data() + s.nameTable + 2 * i));
+      before.push_back(strstr(name, "Test") ? std::string() : std::string(name));
+    }
+    CHECK(anipatch::RewriteLinks(data.data()));
+    for (const char* fn : links) CHECK(anipatch::FindFunction(s, fn) >= 0);
+    // Chase and rush damage are the character's own code (Crow's jump: crash in a rush).
+    CHECK(Code(s, "AniBtlLinkChase") == Code(s, "AniBtlAttack"));
+    CHECK(Code(s, "AniBtlLinkRushDamage") == Code(s, c.rushDamage));
+    // The other names are untouched, at the same index.
+    for (uint32_t i = 0; i < before.size(); ++i)
+      if (!before[i].empty()) CHECK(anipatch::FindFunction(s, before[i].c_str()) == static_cast<int>(i));
+    CHECK(anipatch::RewriteLinks(data.data()));  // a second time: already done
+  }
+  std::vector<uint8_t> crow = GameScript("npc018");
+  CHECK(crow.size() > 64 && !anipatch::RewriteLinks(crow.data()));  // Crow has his own
+}
+
 }  // namespace
 
 int main() {
+  wchar_t game[MAX_PATH];
+  const DWORD n = GetEnvironmentVariableW(L"CS2_GAME_DIR", game, MAX_PATH);
+  if (n && n < MAX_PATH) {
+    anipatch::SetGameFolder(game);
+    g_haveGame = !GameScript("npc016").empty();
+  }
   struct {
     const char* name;
     void (*run)();
-  } const suites[] = {{"party rules", PartyRules}, {"map events", Events},   {"crafts by level", Crafts},
-                      {"character data", CharacterData}, {"config file", ConfigFile}, {"data pack", Pack}};
+    bool needsGame;
+  } const suites[] = {{"party rules", PartyRules, false},
+                      {"map events", Events, false},
+                      {"crafts by level", Crafts, false},
+                      {"character data", CharacterData, false},
+                      {"config file", ConfigFile, false},
+                      {"data pack", Pack, false},
+                      {"field attacks", FieldAttackScripts, true},
+                      {"link animations", LinkScripts, true}};
   for (const auto& s : suites) {
+    if (s.needsGame && !g_haveGame) {
+      printf("  %-16s skipped (CS2_GAME_DIR: game folder not set or not found)\n", s.name);
+      continue;
+    }
     const int before = g_failed;
     s.run();
     printf("  %-16s %s\n", s.name, g_failed == before ? "ok" : "FAILED");

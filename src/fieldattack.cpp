@@ -2,127 +2,19 @@
 
 #include <windows.h>
 
-#include <psapi.h>
-
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <string>
-#include <vector>
 
+#include "anifile.h"
 #include "game.h"
 #include "log.h"
 
-namespace {
-unsigned GameMemoryMB() {
-  PROCESS_MEMORY_COUNTERS pmc = {sizeof(pmc)};
-  K32GetProcessMemoryInfo(GetCurrentProcess(), &pmc, sizeof(pmc));
-  return static_cast<unsigned>(pmc.PagefileUsage >> 20);
-}
-}  // namespace
-
+// Field attacks of the characters the game never lets you walk with (docs/FIELD-ATTACKS.md):
+// Clotilde, Altina (and her mecha), Crow, McBurn, Duvalie.
 namespace anipatch {
 namespace {
-
-using Bytes = std::vector<uint8_t>;
-
-// Animation script (data/scripts/ani/dat_us/*.dat, loaded as-is in memory, pointed to by
-// actor + 0x4B8 + 0x64). Header: u32[8] = {0x20, 0x20, funcTableOff, ?, nameTableOff,
-// funcCount, ?, 0xABCDEF00}, then the script name at +0x20. Function i: body at
-// base + u32 funcTable[i], name at base + u16 nameTable[i]. Jumps inside bodies are absolute
-// offsets, so new code is placed elsewhere and the table entry is redirected (base + entry
-// is computed in 32 bits, any address works).
-struct Script {
-  const uint8_t* base = nullptr;
-  size_t size = 0;  // only known for files read from disk
-  uint32_t funcTable = 0, nameTable = 0, count = 0;
-};
-
-bool ParseHeader(const uint8_t* base, Script* s) {
-  const auto* h = reinterpret_cast<const uint32_t*>(base);
-  if (h[0] != 0x20 || h[7] != 0xABCDEF00u || h[5] == 0 || h[5] > 2000) return false;
-  s->base = base;
-  s->funcTable = h[2];
-  s->nameTable = h[4];
-  s->count = h[5];
-  return true;
-}
-
-int FindFunction(const Script& s, const char* name) {
-  for (uint32_t i = 0; i < s.count; ++i) {
-    uint16_t no = *reinterpret_cast<const uint16_t*>(s.base + s.nameTable + 2 * i);
-    if (strcmp(reinterpret_cast<const char*>(s.base + no), name) == 0) return static_cast<int>(i);
-  }
-  return -1;
-}
-
-uint32_t* Entry(const Script& s, int i) {
-  return reinterpret_cast<uint32_t*>(const_cast<uint8_t*>(s.base) + s.funcTable + 4 * i);
-}
-
-// Body of function `name` in a script read from disk (ends at the next function start).
-Bytes Body(const Script& s, const char* name) {
-  int i = FindFunction(s, name);
-  if (i < 0) return {};
-  uint32_t start = *Entry(s, i), end = static_cast<uint32_t>(s.size);
-  for (uint32_t k = 0; k < s.count; ++k) {
-    uint32_t o = *Entry(s, static_cast<int>(k));
-    if (o > start && o < end) end = o;
-  }
-  if (start >= s.size) return {};
-  return Bytes(s.base + start, s.base + end);
-}
-
-Bytes ReadGameFile(const char* rel) {
-  wchar_t exe[MAX_PATH];
-  GetModuleFileNameW(nullptr, exe, MAX_PATH);
-  std::wstring root = exe;  // ...\bin\Win32\ed8_2_PC_US.exe -> game folder
-  for (int up = 0; up < 3; ++up) root = root.substr(0, root.find_last_of(L'\\'));
-  std::wstring path = root + L"\\" + std::wstring(rel, rel + strlen(rel));
-  HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
-  if (f == INVALID_HANDLE_VALUE) return {};
-  Bytes data(GetFileSize(f, nullptr));
-  DWORD got = 0;
-  ReadFile(f, data.data(), static_cast<DWORD>(data.size()), &got, nullptr);
-  CloseHandle(f);
-  data.resize(got);
-  return data;
-}
-
-bool LoadDiskScript(const char* file, Bytes* storage, Script* s) {
-  *storage = ReadGameFile(file);
-  if (storage->size() < 64 || !ParseHeader(storage->data(), s)) return false;
-  s->size = storage->size();
-  return true;
-}
-
-void Replace(Bytes* b, const Bytes& from, const Bytes& to) {
-  for (size_t i = 0; i + from.size() <= b->size(); ++i)
-    if (memcmp(b->data() + i, from.data(), from.size()) == 0) {
-      b->erase(b->begin() + i, b->begin() + i + from.size());
-      b->insert(b->begin() + i, to.begin(), to.end());
-      return;
-    }
-}
-
-size_t Find(const Bytes& b, const Bytes& what, size_t from = 0) {
-  for (size_t i = from; i + what.size() <= b.size(); ++i)
-    if (memcmp(b.data() + i, what.data(), what.size()) == 0) return i;
-  return std::string::npos;
-}
-
-Bytes Str(const char* s) { return Bytes(s, s + strlen(s) + 1); }  // with its terminating 0
-
-// Points function `name` of the loaded script at a permanent copy of `code`.
-bool Redirect(const Script& live, const char* name, const Bytes& code) {
-  int i = FindFunction(live, name);
-  if (i < 0 || code.empty()) return false;
-  auto* mem = static_cast<uint8_t*>(VirtualAlloc(nullptr, code.size() + 16, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-  if (!mem) return false;
-  memcpy(mem, code.data(), code.size());  // the rest stays zeroed
-  *Entry(live, i) = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(mem) - reinterpret_cast<uintptr_t>(live.base));
-  return true;
-}
 
 // --- recipes -----------------------------------------------------------------------------
 
@@ -290,19 +182,27 @@ bool AlreadyPatched(const Script& live) {
   return i >= 0 && *Entry(live, i) >= 0x200000;
 }
 
-}  // namespace
-
-namespace {
-// Altina's mecha (C_NPC079, attached through actor + 0x984) is created on the field as an
-// empty shell: no animation script. Give it its script and its battle pack.
-// The loaded script lives in the actor's animation holder (actor + 0x4B4, data at +0xB4);
-// the slots only point to it once something is played.
-const void* HolderScript(void* actor) {
-  auto* holder = *reinterpret_cast<uint8_t**>(static_cast<uint8_t*>(actor) + 0x4B4);
-  if (!holder || IsBadReadPtr(holder, 0xB8)) return nullptr;
-  return *reinterpret_cast<void**>(holder + 0xB4);
+// Animation script of each character the mod gives a field attack to.
+const char* FieldAttackScript(uint16_t id) {
+  switch (id) {
+    case 19: return "npc016";  // Clotilde
+    case 22: return "npc070";  // Altina
+    case 23: return "npc018";  // Crow
+    case 27: return "npc071";  // McBurn
+    case 29: return "npc073";  // Duvalie
+  }
+  return nullptr;
 }
 
+// The rewrite of character `id`'s loaded script.
+bool Rewrite(const Script& live, uint16_t id, const char* script) {
+  return id == 19 ? PatchClotilde(live) : id == 22 ? PatchAltina(live) : PatchBattleAttack(live, script);
+}
+
+// --- Altina's mecha ------------------------------------------------------------------------
+
+// Altina's mecha (C_NPC079, attached through actor + 0x984) is created on the field as an
+// empty shell: no animation script. Give it its script and its battle pack.
 // Done once each time Altina becomes the controlled character (at most 5 attempts), never
 // touching Altina's own animations. Switching characters can unload the mecha's battle
 // package (it then appears but stays still, its blow having no clip to play): so the
@@ -331,17 +231,10 @@ void PrepareMecha(void* altina) {
       GameMemoryMB());
   g_mechaDone = mecha;
 }
-}  // namespace
 
-int FunctionIndex(const void* scriptBase, const char* name) {
-  Script s;
-  if (!scriptBase || !ParseHeader(static_cast<const uint8_t*>(scriptBase), &s)) return -1;
-  return FindFunction(s, name);
-}
-
-namespace {
 uint8_t* g_lastMecha = nullptr;
-}
+
+}  // namespace
 
 void HideMechaIfShown() {
   // Altina no longer controlled: prepare her mecha again next time, and never leave it
@@ -442,165 +335,12 @@ void TickMecha(void* altina) {
   }
 }
 
-namespace {
-
-// --- links (McBurn, Duvalie) ---------------------------------------------------------------
-// Their scripts (boss scripts) have no link animation, so links had nothing to play. Crow's
-// only use common things (BTL_ATTACK / BTL_MOVE / BTL_WAIT clips, generic effects and nodes,
-// other link functions called by name): copied, with their own attack voice. But jumps in
-// these scripts are absolute offsets in their own file: Crow's Chase and RushDamage, which
-// jump, crashed once copied (call to address 1 in a rush). Those two point instead to the
-// character's own code (its attack, and the damage function of an attack), whose jumps are
-// valid in its script. The names go in the place of unused test functions (name strings
-// rewritten, name table entries moved; 16-bit offsets: names must stay inside the script).
-struct LinkTarget {
-  const char* script;
-  const char* chase;       // own function used as AniBtlLinkChase
-  const char* rushDamage;  // own function used as AniBtlLinkRushDamage
-  const char* tests[14];
-};
-const LinkTarget kLinkTargets[] = {
-    {"npc071", "AniBtlAttack", "AniBtlAttack_Damage",
-     {"AniWait_Test1", "AniWait_Test2", "AniWait_Test3", "AniBtlWait_Test1", "AniBtlWait_Test2", "AniBtlWait_Test3",
-      "_AniWait_Test1", "_AniWait_Test2", "_AniWait_Test3", "_AniBtlWait_Test1", "_AniBtlWait_Test2",
-      "_AniBtlWait_Test3", "Aniippann_Test", "_Aniippann_Test"}},
-    {"npc073", "AniBtlAttack", "AniBtlCraft03_Damage",
-     {"AniWait_Test1", "AniBtlWait_Test1", "AniBtlSCraft00_MotisionTest", "AniBtlSCraft00_MotisionTest2",
-      "_AniWait_Test1", "_AniBtlWait_Test1", "_AniBtlSCraft00_MotisionTest", "_AniBtlSCraft00_MotisionTest2"}},
-};
-const char* const kLinkFunctions[] = {"AniBtlLinkAttackVoice", "AniBtlLinkLastAttack", "AniBtlLinkRushDamage",
-                                      "AniBtlLinkRushStart",   "AniBtlLinkChase",      "AniBtlLinkBurst",
-                                      "AniBtlLinkRush"};  // longest first (packing)
-
-bool PatchLinks(const Script& live, const LinkTarget& t) {
-  Bytes crowDisk, ownDisk;
-  Script crow, own;
-  char path[64];
-  wsprintfA(path, "data\\scripts\\ani\\dat_us\\%s.dat", t.script);
-  if (!LoadDiskScript("data\\scripts\\ani\\dat_us\\npc018.dat", &crowDisk, &crow) ||
-      !LoadDiskScript(path, &ownDisk, &own))
+bool RewriteFieldAttack(uint8_t* base, uint16_t id) {
+  const char* script = FieldAttackScript(id);
+  Script live;
+  if (!script || !base || !ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), script) != 0)
     return false;
-  // Their attack voice ("32 3A FE FF <voice> <voice>") replaces Crow's in the copied code.
-  const Bytes voiceOp = {0x32, 0x3A, 0xFE, 0xFF};
-  Bytes ownAttack = Body(own, "AniBtlAttack");
-  size_t v = Find(ownAttack, voiceOp);
-  if (v == std::string::npos || v + 8 > ownAttack.size()) return false;
-  const Bytes voice(ownAttack.begin() + v + 4, ownAttack.begin() + v + 8);
-  auto aliasOf = [&](const char* fn) -> const char* {
-    if (strcmp(fn, "AniBtlLinkChase") == 0) return t.chase;
-    if (strcmp(fn, "AniBtlLinkRushDamage") == 0) return t.rushDamage;
-    return nullptr;
-  };
-  for (const char* fn : kLinkFunctions)
-    if (aliasOf(fn) && FindFunction(live, aliasOf(fn)) < 0) return false;
-  std::vector<Bytes> bodies;
-  for (const char* fn : kLinkFunctions) {
-    if (aliasOf(fn)) {
-      bodies.emplace_back();  // not copied: see aliasOf
-      continue;
-    }
-    Bytes b = Body(crow, fn);
-    if (b.empty()) return false;
-    for (size_t i = Find(b, voiceOp); i != std::string::npos && i + 8 <= b.size(); i = Find(b, voiceOp, i + 8))
-      memcpy(b.data() + i + 4, voice.data(), 4);
-    bodies.push_back(std::move(b));
-  }
-
-  // Test functions whose names give the room: their name strings, merged when adjacent.
-  struct Slot {
-    int index;
-    uint16_t off, len;
-  };
-  std::vector<Slot> slots;
-  for (const char* name : t.tests) {
-    if (!name) break;
-    const int i = FindFunction(live, name);
-    if (i < 0) return false;
-    const uint16_t off = *reinterpret_cast<const uint16_t*>(live.base + live.nameTable + 2 * i);
-    slots.push_back({i, off, static_cast<uint16_t>(strlen(name) + 1)});
-  }
-  std::sort(slots.begin(), slots.end(), [](const Slot& a, const Slot& b) { return a.off < b.off; });
-  struct Region {
-    uint16_t start, end, used;
-  };
-  std::vector<Region> regions;
-  for (const auto& s : slots) {
-    if (!regions.empty() && regions.back().end == s.off)
-      regions.back().end = static_cast<uint16_t>(s.off + s.len);
-    else
-      regions.push_back({s.off, static_cast<uint16_t>(s.off + s.len), s.off});
-  }
-  auto place = [&](const char* text) -> int {  // first fit; offset or -1
-    const uint16_t need = static_cast<uint16_t>(strlen(text) + 1);
-    for (auto& r : regions)
-      if (r.end - r.used >= need) {
-        const uint16_t at = r.used;
-        r.used = static_cast<uint16_t>(r.used + need);
-        return at;
-      }
-    return -1;
-  };
-  const size_t n = sizeof(kLinkFunctions) / sizeof(kLinkFunctions[0]);
-  if (slots.size() < n) return false;
-  std::vector<int> nameAt(n);
-  for (size_t k = 0; k < n; ++k)
-    if ((nameAt[k] = place(kLinkFunctions[k])) < 0) return false;
-  // The other test slots get short unique names, their strings being overwritten.
-  std::vector<int> spareAt(slots.size() - n);
-  char spare[8];
-  for (size_t k = 0; k < spareAt.size(); ++k) {
-    wsprintfA(spare, "_fp%u", static_cast<unsigned>(k));
-    if ((spareAt[k] = place(spare)) < 0) return false;
-  }
-  // Everything fits: write.
-  auto* base = const_cast<uint8_t*>(live.base);
-  auto setName = [&](int index, int at, const char* text) {
-    memcpy(base + at, text, strlen(text) + 1);
-    *reinterpret_cast<uint16_t*>(base + live.nameTable + 2 * index) = static_cast<uint16_t>(at);
-  };
-  for (size_t k = 0; k < n; ++k) setName(slots[k].index, nameAt[k], kLinkFunctions[k]);
-  for (size_t k = 0; k < spareAt.size(); ++k) {
-    wsprintfA(spare, "_fp%u", static_cast<unsigned>(k));
-    setName(slots[n + k].index, spareAt[k], spare);
-  }
-  for (size_t k = 0; k < n; ++k) {
-    if (const char* own = aliasOf(kLinkFunctions[k])) {
-      *Entry(live, FindFunction(live, kLinkFunctions[k])) = *Entry(live, FindFunction(live, own));
-    } else if (!Redirect(live, kLinkFunctions[k], bodies[k])) {
-      return false;
-    }
-  }
-  return true;
-}
-
-}  // namespace
-
-void OnScriptLoaded(void* actor, const char* name) {
-  if (!actor || !name) return;
-  for (const auto& t : kLinkTargets) {
-    if (strcmp(name, t.script) != 0) continue;
-    const auto* base = static_cast<const uint8_t*>(HolderScript(actor));
-    Script live;
-    if (!base || !ParseHeader(base, &live) || strcmp(reinterpret_cast<const char*>(base + 0x20), t.script) != 0)
-      return;
-    if (FindFunction(live, "AniBtlLinkChase") >= 0) return;  // already done
-    const bool ok = PatchLinks(live, t);
-    Log("links: %s %s", t.script, ok ? "given link animations (Crow's, chase and rush damage its own)"
-                                         : "NOT patched (layout not as expected)");
-    return;
-  }
-}
-
-// Animation script of each character the mod gives a field attack to.
-const char* FieldAttackScript(uint16_t id) {
-  switch (id) {
-    case 19: return "npc016";  // Clotilde
-    case 22: return "npc070";  // Altina
-    case 23: return "npc018";  // Crow
-    case 27: return "npc071";  // McBurn
-    case 29: return "npc073";  // Duvalie
-  }
-  return nullptr;
+  return AlreadyPatched(live) || Rewrite(live, id, script);
 }
 
 // "Lost" only when an unpatched copy of the character's own script is actually seen (a new
@@ -634,7 +374,7 @@ bool PrepareFieldAttack(void* actor, uint16_t id) {
     return false;
   }
   if (!AlreadyPatched(live)) {
-    bool ok = id == 19 ? PatchClotilde(live) : id == 22 ? PatchAltina(live) : PatchBattleAttack(live, expected);
+    bool ok = Rewrite(live, id, expected);
     Log("field attack: script of char %u %s", id, ok ? "rewritten" : "NOT rewritten (data not found)");
     if (!ok) return false;
   }

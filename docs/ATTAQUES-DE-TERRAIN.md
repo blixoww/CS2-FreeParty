@@ -149,7 +149,7 @@ Le script d'animation est chargé **tel quel** en mémoire. Son en-tête
 (`{0x20, 0x20, tableFonctions, ?, tableNoms, nombre, ?, 0xABCDEF00}`) donne une table des
 fonctions dont chaque entrée est un **décalage** depuis le début du script.
 
-Technique de redirection (`anipatch.cpp`) :
+Technique de redirection (`src/anifile.cpp`, `Redirect`) :
 
 - construire un nouveau corps de fonction dans une mémoire `VirtualAlloc` ;
 - écrire dans la table `nouvelleAdresse − base` (l'arithmétique 32 bits boucle, ça marche
@@ -287,7 +287,7 @@ Crow (`npc018`) n'a **aucune** fonction `AniFieldAttack`, ni clip `FIELD_ATTACK`
 
 **McBurn et Duvalie** (`npc071`, `npc073`, voir [PERSONNAGES-ENNEMIS.md](PERSONNAGES-ENNEMIS.md))
 sont dans la même situation que Crow et ont le même traitement (`PatchBattleAttack` dans
-`src/anipatch.cpp`) : leur attaque de combat jouée sur le terrain, à la place d'une fonction de
+`src/fieldattack.cpp`) : leur attaque de combat jouée sur le terrain, à la place d'une fonction de
 test inutilisée. Une différence : leur attaque joue des effets que leur `Init` ne charge qu'en
 combat, donc les chargements d'effets `27 0A FE FF` de leur `Init` sont placés en tête du corps ;
 sans eux, le coup n'avait aucun effet visuel.

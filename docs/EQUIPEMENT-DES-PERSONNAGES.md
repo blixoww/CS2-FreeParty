@@ -104,5 +104,6 @@ affichés en combat ; `+ 0x183C84` : appris). Le mod leur donne ses propres tamp
 | Quoi | Où |
 |---|---|
 | Personnages, kits, master quartz, crafts, quartz de départ | `src/characters.h` (`kChars`, `kStarterQuartz`) |
-| Fonctions qui donnent | `src/game.cpp` : `GiveKitIfUnequipped`, `GiveMasterQuartzIfNone`, `GiveWeaponIfNone`, `GiveCraftsIfNone`, `UnlockCraftsByLevel`, `GiveQuartzIfNone`, `RebuildArts`, `FixAttackRangeIfZero`, `CopyStatsFromRean` |
-| Quand | `src/core.cpp` : `WriteMine` (à l'application), `Tick` (crafts par niveau) |
+| Fonctions qui donnent | `src/equipment.cpp` : `GiveKitIfUnequipped`, `GiveMasterQuartzIfNone`, `GiveWeaponIfNone`, `GiveCraftsIfNone`, `UnlockCraftsByLevel`, `GiveQuartzIfNone`, `RebuildArts`, `FixAttackRangeIfZero`, `CopyStatsFromRean` |
+| Quand | `src/core.cpp` : `WriteMine` (à l'application), `EnsureGameData` dans `Tick` (crafts par niveau) |
+| Crafts atteints à un niveau | `src/rules.cpp` : `CraftsAtLevel` (testé) |

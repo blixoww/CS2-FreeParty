@@ -95,5 +95,6 @@ of the count) so the game never frees them.
 | What | Where |
 |---|---|
 | Characters, kits, master quartz, crafts, starter quartz | `src/characters.h` (`kChars`, `kStarterQuartz`) |
-| Giving functions | `src/game.cpp`: `GiveKitIfUnequipped`, `GiveMasterQuartzIfNone`, `GiveWeaponIfNone`, `GiveCraftsIfNone`, `UnlockCraftsByLevel`, `GiveQuartzIfNone`, `RebuildArts`, `FixAttackRangeIfZero`, `CopyStatsFromRean` |
-| When | `src/core.cpp`: `WriteMine` (on apply), `Tick` (crafts by level) |
+| Giving functions | `src/equipment.cpp`: `GiveKitIfUnequipped`, `GiveMasterQuartzIfNone`, `GiveWeaponIfNone`, `GiveCraftsIfNone`, `UnlockCraftsByLevel`, `GiveQuartzIfNone`, `RebuildArts`, `FixAttackRangeIfZero`, `CopyStatsFromRean` |
+| When | `src/core.cpp`: `WriteMine` (on apply), `EnsureGameData` in `Tick` (crafts by level) |
+| Crafts reached at a level | `src/rules.cpp`: `CraftsAtLevel` (tested) |
