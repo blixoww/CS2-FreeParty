@@ -106,7 +106,6 @@ bool HideActor(void* actor);
 // way the game starts "AniFieldAttack" (0x501760). Main thread only.
 bool RunActorAni(void* actor, const char* function, int slot = 0);
 
-// Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
 // Field-attack reach ([game + 0x108318]: 0x28-byte records keyed by character id, reach at
 // +8). When the player attacks on the field, the game picks the nearest monster in front of
 // them within that reach (0x556C40); a character with no record never hits anything. Adds a
@@ -193,6 +192,7 @@ bool HitFieldObject(uint16_t attackerId);
 // Actors on the current map created for the party (actor + 0x3C8 == 1), -1 without a field.
 int PartyActorCount();
 
+// Gives `crafts` (0-terminated, max 15) to character `id` only if they have no craft at all.
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
 // Characters the story never teaches crafts to (Clotilde, Lloyd, Rixia, Altina, Crow, McBurn,

@@ -17,8 +17,8 @@ struct Snapshot {
   bool mineActive = false;  // the party in memory is the one the mod wrote
   bool priorityMine = false;
   bool actorHook = false;  // the formation and the story's party are kept loaded on the map
-  bool fieldStale = false;
-  bool modelsLoading = false;  // just applied: textures still streaming (menu would show white) // active members not on the current map yet: change zone
+  bool fieldStale = false;     // active members not on the current map yet: change zone
+  bool modelsLoading = false;  // just applied: textures still streaming (menu would show white)
   bool safeMode = false;   // previous session crashed: nothing automatic until the player acts
   game::Party current;     // party as it is in memory right now
   game::Party gameParty;   // last party chosen by the game itself
@@ -37,10 +37,10 @@ void CoreSetPriority(bool mine);             // also applies/restores right away
 void CoreApplyMine();
 void CoreRestoreGame();
 void CoreRepair();                  // story party back (or current one made consistent), priority to the game
-void CoreSetUiWindow(HWND ui);
+void CoreSetUiWindow(HWND ui);    // receives WM_APP_REFRESH on changes
 void CoreSetHideAfterApply(bool on);
 void CoreSetLanguage(Lang lang);  // interface language, saved in the .ini
-HWND CoreGameWindow();  // the game's main window (to give it the focus back)               // receives WM_APP_REFRESH on changes
+HWND CoreGameWindow();  // the game's main window (to give it the focus back)
 void CoreSavePreset(const std::wstring& name, const game::Party& team);
 void CoreDeletePreset(const std::wstring& name);
 

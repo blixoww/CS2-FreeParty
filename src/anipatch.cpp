@@ -216,14 +216,11 @@ bool PatchAltina(const Script& live) {
   return Redirect(live, "Ani_BT1_Load", load) && Redirect(live, "AniFieldAttack", attack);
 }
 
-// Crow: no AniFieldAttack at all. His unused test function "AniBtl_AttackTest" is renamed in
-// place (the game finds functions by name, linearly) and becomes his field attack, built on
-// Clotilde's with his battle attack animation and voices. Ani_BT1_Load = the battle-only
-// block of his Init (weapon C_EQU528, BT1 pack, effect 129); his attack effect (slot 130) is
-// already loaded on the field.
-// Characters with no field attack but a battle attack and an unused AniBtl_AttackTest slot
-// (Crow, McBurn, Duvalie): Clotilde's field attack with their battle
-// clip and voice, and the battle part of their Init as Ani_BT1_Load.
+// Characters with no AniFieldAttack at all but a battle attack (Crow, McBurn, Duvalie). Their
+// unused test function "AniBtl_AttackTest" is renamed in place (the game finds functions by
+// name, linearly) and becomes their field attack: Clotilde's, with their battle clip and attack
+// voice. Ani_BT1_Load = the battle-only block of their Init (Crow: weapon C_EQU528, BT1 pack,
+// effect 129, his attack effect in slot 130 being already loaded on the field).
 bool PatchBattleAttack(const Script& live, const char* script) {
   Bytes disk, crowDisk;
   Script s, crow;
@@ -445,10 +442,6 @@ void TickMecha(void* altina) {
   }
 }
 
-// "Lost" only when an unpatched copy of the character's own script is actually seen (a new
-// actor at the same address). Slot 0 is empty whenever the character is idle (after an
-// attack, for instance): that is no proof of anything, and treating it as lost reloaded the
-// battle pack, the effects and the mecha every few seconds (frame drops).
 namespace {
 
 // --- links (McBurn, Duvalie) ---------------------------------------------------------------
@@ -610,6 +603,10 @@ const char* FieldAttackScript(uint16_t id) {
   return nullptr;
 }
 
+// "Lost" only when an unpatched copy of the character's own script is actually seen (a new
+// actor at the same address). Slot 0 is empty whenever the character is idle (after an
+// attack, for instance): that is no proof of anything, and treating it as lost reloaded the
+// battle pack, the effects and the mecha every few seconds (frame drops).
 bool FieldAttackReady(void* actor, uint16_t id) {
   if (!FieldAttackScript(id)) return true;
   const uint8_t* base = *reinterpret_cast<const uint8_t**>(static_cast<uint8_t*>(actor) + 0x4B8 + 0x64);

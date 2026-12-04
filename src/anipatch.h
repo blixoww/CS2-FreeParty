@@ -1,7 +1,8 @@
 #pragma once
-// In-memory rewrite of the animation scripts of characters the game never lets you walk
-// with (Clotilde, Altina), so their field attack works. Nothing is written to disk: the
-// loaded script's function table is pointed at new code built from the game's own files.
+// In-memory rewrite of the animation scripts of characters the game never lets you walk with:
+// field attacks (Clotilde, Altina and her mecha, Crow, McBurn, Duvalie) and link animations
+// (McBurn, Duvalie). Nothing is written to disk: the loaded script's function table is pointed
+// at new code built from the game's own files.
 #include <cstdint>
 
 namespace anipatch {

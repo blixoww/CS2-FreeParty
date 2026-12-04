@@ -56,7 +56,8 @@ inline constexpr CharInfo kChars[] = {
     {21, L"Rixia", 2265, 3228, kGroupExperimental, {580, 581, 582, 596}, 1, 1, false},     // Bakuya / Calamity
     {22, L"Altina", 2300, 3215, kGroupExperimental, {600, 601, 602, 616}, 2, 1, true},    // Lilith Edge / Criminal
     {23, L"Crow", 2350, 3200, kGroupExperimental, {620, 621, 622, 623, 636}, 3, 1, true},      // Ragnarok / Force (as Rean)
-    // dev: no weapon, master quartz, crafts nor party data in the game; their boss record for now.
+    // Enemies: the game has no weapon, master quartz, crafts nor party data for them, the mod
+    // builds them in memory (docs/ENEMY-CHARACTERS.md).
     {27, L"McBurn", 2401, 3224, kGroupEnemy, {660, 661, 676}, 2, 1, true, "npc071", 23},   // Vermillion; data as Crow
     {29, L"Duvalie", 2400, 3225, kGroupEnemy, {680, 681, 682, 683, 684, 696}, 2, 1, true, "npc073", 3},   // Murakumo; data as Laura
 };
