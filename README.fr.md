@@ -167,6 +167,10 @@ jamais dans le dépôt. On le fabrique une fois avec
 `CS2FreeParty-Setup.exe /makepack "<jeu>" "<sortie.pak>"` sur une machine qui a aussi Trails
 into Reverie.
 
+Avant de compiler, `build.bat` compile et lance `tests\tests.cpp`, sans le jeu : règles
+d'équipe, événements de carte (scènes, interactions, cheval), crafts par niveau, données des
+personnages, `.ini` et pack de données. Si une vérification échoue, rien n'est compilé.
+
 Icône personnalisée (optionnelle, jamais versionnée) : `assets\custom.ico`.
 
 Options de l'installateur : `/install "<dossier du jeu>"`, `/uninstall "<dossier du jeu>" [/all]`,

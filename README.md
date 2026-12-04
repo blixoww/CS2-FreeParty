@@ -156,6 +156,10 @@ Produces `dist\CS2FreeParty-Setup.exe`: the installer, which contains the mod
 the repository. It is built once with `CS2FreeParty-Setup.exe /makepack "<game>" "<out.pak>"`
 on a machine that also has Trails into Reverie.
 
+Before building, `build.bat` compiles and runs `tests\tests.cpp`, without the game: party
+rules, map events (scenes, interactions, horseback), crafts by level, character data, `.ini`
+and data pack. If one check fails, nothing is built.
+
 Custom icon (optional, never versioned): `assets\custom.ico`.
 
 Installer options: `/install "<game folder>"`, `/uninstall "<game folder>" [/all]`,

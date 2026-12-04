@@ -49,7 +49,7 @@ constexpr uint32_t kOffStatsB = 0x18199C;
 constexpr uint32_t kStatsStride = 0x40;
 
 constexpr uint16_t kEmptySlot = 9999;
-constexpr uint16_t kMaxCharId = 48;  // the save code loops over 0x30 characters
+constexpr uint16_t kMaxCharId = rules::kMaxCharId;
 
 // Bit 31 of a dyn array count tells the game "not owned, do not free" (seen at 0x51C55C).
 constexpr uint32_t kNotOwned = 0x80000000u;
@@ -133,34 +133,6 @@ bool AltPartyActive() {
 Party ReadParty() { return ReadArray(kOffParty); }
 Party ReadReserve() { return ReadArray(kOffReserve); }
 
-Party ReserveOf(const Party& party) {
-  return party.size() > 4 ? Party(party.begin() + 4, party.end()) : Party{};
-}
-
-Party Sanitize(const Party& party) {
-  Party out;
-  for (auto id : party) {
-    if (id >= kMaxCharId) continue;
-    bool dup = false;
-    for (auto o : out) dup |= o == id;
-    if (!dup && out.size() < kMaxParty) out.push_back(id);
-  }
-  return out;
-}
-
-bool Consistent(const Party& party, const Party& reserve) {
-  if (party.empty() || party.size() > kMaxParty || Sanitize(party) != party) return false;
-  // Exactly the members after slot 4 must be in reserve (in any order).
-  Party expected = ReserveOf(party);
-  if (reserve.size() != expected.size()) return false;
-  for (auto id : reserve) {
-    bool found = false;
-    for (auto e : expected) found |= e == id;
-    if (!found) return false;
-  }
-  return true;
-}
-
 void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
   if (!Ready()) return;
   if (fromGame) {
@@ -171,7 +143,7 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
     return;
   }
   // Refuse anything that would put the game in a state it never produces itself.
-  Party p = Sanitize(party);
+  Party p = rules::Sanitize(party);
   if (p.empty()) {
     Log("WriteParty refused: empty/invalid party");
     return;
@@ -180,7 +152,7 @@ void WriteParty(const Party& party, const Party& reserve, bool fromGame) {
   for (auto id : reserve)
     for (auto q : p)
       if (q == id) r.push_back(id);
-  if (!Consistent(p, r)) r = ReserveOf(p);
+  if (!rules::Consistent(p, r)) r = rules::ReserveOf(p);
   WriteArray(kOffParty, g_partyBuf, p);
   WriteArray(kOffReserve, g_reserveBuf, r);
 }
@@ -823,17 +795,10 @@ bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max) {
 }
 
 int UnlockCraftsByLevel(uint16_t id, const uint16_t* crafts, size_t max) {
-  static const uint16_t kLevels[] = {1, 15, 30, 45, 60, 75, 90, 105};
   if (!Ready() || id >= kMaxCharId || !crafts || !crafts[0]) return 0;
   uint8_t* obj = Obj();
   const uint16_t level = *reinterpret_cast<uint16_t*>(obj + kOffStatsA + id * 0x40 + 18 * 2);
-  std::vector<uint16_t> unlocked;
-  size_t normal = 0;
-  for (size_t i = 0; i < max && i < 15 && crafts[i]; ++i) {
-    const bool sCraft = crafts[i] % 20 >= 16;
-    const uint16_t need = sCraft ? 1 : kLevels[std::min<size_t>(normal++, 7)];
-    if (level >= need) unlocked.push_back(crafts[i]);
-  }
+  const std::vector<uint16_t> unlocked = rules::CraftsAtLevel(crafts, max, level);
   auto* lists = reinterpret_cast<DynArrayU16*>(obj + kOffCraftsA + id * kCraftsStride);
   auto* listsB = reinterpret_cast<DynArrayU16*>(obj + kOffCraftsB + id * kCraftsStride);
   int added = 0;

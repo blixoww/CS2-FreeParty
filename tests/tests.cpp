@@ -1,0 +1,181 @@
+// Checks run by build.bat before anything is built: the mod's rules and data, without the game.
+// A failure stops the build. Run by hand: build\tests.exe
+#include <windows.h>
+
+#include <cstdio>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "../installer/pack.h"
+#include "../src/characters.h"
+#include "../src/config.h"
+#include "../src/rules.h"
+
+namespace {
+
+int g_failed = 0, g_checks = 0;
+
+void Check(bool ok, const char* what, int line) {
+  ++g_checks;
+  if (ok) return;
+  ++g_failed;
+  printf("  FAILED line %d: %s\n", line, what);
+}
+#define CHECK(x) Check((x), #x, __LINE__)
+
+using rules::Party;
+
+const CharInfo* Char(const wchar_t* name) {
+  for (const auto& c : kChars)
+    if (wcscmp(c.name, name) == 0) return &c;
+  return nullptr;
+}
+
+void PartyRules() {
+  // Sanitize: ids under 48, no duplicate, at most 7.
+  CHECK((rules::Sanitize({0, 1, 1, 48, 64, 2}) == Party{0, 1, 2}));
+  CHECK((rules::Sanitize({0, 1, 2, 3, 4, 5, 6, 7, 8}) == Party{0, 1, 2, 3, 4, 5, 6}));
+  CHECK(rules::Sanitize({}).empty());
+  // Reserve: everyone after the 4th.
+  CHECK(rules::ReserveOf({0, 1, 2, 3}).empty());
+  CHECK((rules::ReserveOf({0, 1, 2, 3, 27, 29}) == Party{27, 29}));
+  // Consistent: valid party and exactly its reserve, in any order.
+  CHECK(rules::Consistent({0, 1, 2, 3, 27, 29}, {29, 27}));
+  CHECK(!rules::Consistent({0, 1, 2, 3, 27, 29}, {27}));
+  CHECK(!rules::Consistent({0, 1, 2, 3, 27, 29}, {}));  // 6 fighters: what the game never does
+  CHECK(rules::Consistent({0, 1, 2}, {}));
+  CHECK(!rules::Consistent({0, 0, 1}, {}));
+  CHECK(!rules::Consistent({}, {}));
+  CHECK(rules::SameSet({0, 27, 3}, {3, 0, 27}));
+  CHECK(!rules::SameSet({0, 27, 3}, {3, 0}));
+}
+
+void Events() {
+  using rules::EventKind;
+  const uint16_t rean = 0, none = rules::kNone, horse = 65;
+  // Cut-scenes: control may go to the story's leader.
+  CHECK(rules::ClassifyEvent("TU_00_BTL4_WIN", rean) == EventKind::Scene);
+  CHECK(rules::ClassifyEvent("QS_1203_02_A", rean) == EventKind::Scene);
+  CHECK(rules::ClassifyEvent("QS_1203_02_A", none) == EventKind::Scene);
+  // On horseback: always kept (the bug of a rider running on foot).
+  CHECK(rules::ClassifyEvent("QS_1203_02_A", horse) == EventKind::Horseback);
+  CHECK(rules::ClassifyEvent("TU_00_BTL4_WIN", 64) == EventKind::Horseback);
+  // Interactions: kept (chests, items, ladders, mounting).
+  CHECK(rules::ClassifyEvent("TK_horse", rean) == EventKind::Interaction);
+  CHECK(rules::ClassifyEvent("AniClimbDown", rean) == EventKind::Interaction);
+  CHECK(rules::ClassifyEvent("LP_dropItem", rean) == EventKind::Interaction);
+  CHECK(rules::ClassifyEvent("_LP_mbox00_Get", rean) == EventKind::Interaction);
+  CHECK(rules::ClassifyEvent("LP_kbox00_Get", rean) == EventKind::Interaction);
+  CHECK(rules::ClassifyEvent("tbox03", rean) == EventKind::Interaction);
+  CHECK(rules::ClassifyEvent("Open_Chest", rean) == EventKind::Interaction);
+}
+
+void Crafts() {
+  const CharInfo* mcburn = Char(L"McBurn");
+  const CharInfo* duvalie = Char(L"Duvalie");
+  CHECK(mcburn && duvalie);
+  if (!mcburn || !duvalie) return;
+  // S-craft from the start, normal crafts at 1, 15, 30...
+  CHECK((rules::CraftsAtLevel(mcburn->crafts, 8, 1) == std::vector<uint16_t>{660, 676}));
+  CHECK((rules::CraftsAtLevel(mcburn->crafts, 8, 15) == std::vector<uint16_t>{660, 661, 676}));
+  CHECK((rules::CraftsAtLevel(duvalie->crafts, 8, 29) == std::vector<uint16_t>{680, 681, 696}));
+  CHECK((rules::CraftsAtLevel(duvalie->crafts, 8, 60) == std::vector<uint16_t>{680, 681, 682, 683, 684, 696}));
+  CHECK(rules::CraftsAtLevel(nullptr, 8, 99).empty());
+}
+
+void CharacterData() {
+  std::set<uint16_t> ids, enemyCrafts, weapons;
+  for (const auto& c : kChars) {
+    CHECK(c.id < rules::kMaxCharId);
+    CHECK(ids.insert(c.id).second);  // no duplicate
+    CHECK(FindChar(c.id) == &c);
+  }
+  for (const auto& d : kEnemyCrafts) {
+    CHECK(enemyCrafts.insert(d.id).second);
+    CHECK(FindChar(d.chr) != nullptr);
+    CHECK(d.base != d.id);
+  }
+  for (const auto& w : kEnemyWeapons) weapons.insert(w.id);
+  for (const auto& c : kChars) {
+    if (c.group != kGroupEnemy) continue;
+    // Everything the game does not have for them is built by the mod.
+    CHECK(c.battleStatus != nullptr);
+    CHECK(c.dataDonor != 0xFFFF && FindChar(c.dataDonor) != nullptr);
+    CHECK(weapons.count(c.weapon) == 1);
+    for (size_t i = 0; i < 8 && c.crafts[i]; ++i) CHECK(enemyCrafts.count(c.crafts[i]) == 1);
+  }
+  for (const auto& q : kStarterQuartz) CHECK(FindChar(q.id) != nullptr);
+}
+
+std::wstring TempPath(const wchar_t* name) {
+  wchar_t dir[MAX_PATH];
+  GetTempPathW(MAX_PATH, dir);
+  return std::wstring(dir) + name;
+}
+
+void ConfigFile() {
+  const std::wstring ini = TempPath(L"cs2fp-test.ini");
+  FILE* f = _wfopen(ini.c_str(), L"w");
+  CHECK(f != nullptr);
+  if (!f) return;
+  fputs("[General]\nTeam = Rean, McBurn, Duvalie, Nobody, Rean, 3\nLanguage = fr\nPriority = Mine\n"
+        "[Preset.Boss]\nTeam = McBurn, Duvalie\n[State]\nGameParty = 0,1,2,3\n", f);
+  fclose(f);
+  ConfigSetPath(ini);
+  const Config c = ConfigLoad();
+  CHECK((c.team == Party{0, 27, 29, 3}));  // unknown names and duplicates dropped
+  CHECK(c.language == L"fr");
+  CHECK(c.priorityMine);
+  CHECK(c.presets.count(L"Boss") == 1 && (c.presets.at(L"Boss") == Party{27, 29}));
+  CHECK((c.lastGameParty == Party{0, 1, 2, 3}));
+  CHECK(c.giveStarterKit && c.copyReanStats && !c.preloadAll);  // defaults
+  CHECK(TeamToString({0, 27}) == L"Rean, McBurn");
+  CHECK((IdsFromString(IdsToString({0, 17, 16})) == Party{0, 17, 16}));
+  DeleteFileW(ini.c_str());
+}
+
+void Pack() {
+  std::vector<pack::File> in(2);
+  in[0].path = "data/images/I_CHR_027.pkg";
+  for (int i = 0; i < 20000; ++i) in[0].data.push_back(static_cast<uint8_t>(i % 7));  // compressible
+  in[1].path = "small.bin";
+  in[1].data = {1, 2, 3};
+  const std::wstring file = TempPath(L"cs2fp-test.pak");
+  CHECK(pack::Write(file, in));
+  std::vector<uint8_t> bytes;
+  if (FILE* f = _wfopen(file.c_str(), L"rb")) {
+    uint8_t buf[4096];
+    for (size_t n; (n = fread(buf, 1, sizeof(buf), f)) > 0;) bytes.insert(bytes.end(), buf, buf + n);
+    fclose(f);
+  }
+  DeleteFileW(file.c_str());
+  CHECK(bytes.size() < 20000);  // the first file was compressed
+  std::vector<pack::File> out;
+  CHECK(pack::Read(bytes.data(), bytes.size(), &out));
+  CHECK(out.size() == 2);
+  if (out.size() == 2) {
+    CHECK(out[0].path == in[0].path && out[0].data == in[0].data);
+    CHECK(out[1].path == in[1].path && out[1].data == in[1].data);
+  }
+  bytes[0] = 'X';
+  out.clear();
+  CHECK(!pack::Read(bytes.data(), bytes.size(), &out));  // not a pack
+}
+
+}  // namespace
+
+int main() {
+  struct {
+    const char* name;
+    void (*run)();
+  } const suites[] = {{"party rules", PartyRules}, {"map events", Events},   {"crafts by level", Crafts},
+                      {"character data", CharacterData}, {"config file", ConfigFile}, {"data pack", Pack}};
+  for (const auto& s : suites) {
+    const int before = g_failed;
+    s.run();
+    printf("  %-16s %s\n", s.name, g_failed == before ? "ok" : "FAILED");
+  }
+  printf("  %d checks, %d failed\n", g_checks, g_failed);
+  return g_failed ? 1 : 0;
+}

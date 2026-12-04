@@ -7,11 +7,12 @@
 #include <string>
 #include <vector>
 
+#include "rules.h"
+
 namespace game {
 
-using Party = std::vector<uint16_t>;
-
-constexpr size_t kMaxParty = 7;  // 4 active + 3 reserve: the formation menu has 7 slots
+using rules::Party;
+using rules::kMaxParty;
 
 // Checks that the running exe is the one the addresses were taken from.
 bool CheckVersion(std::string* why);
@@ -26,17 +27,7 @@ bool AltPartyActive();
 Party ReadParty();
 Party ReadReserve();
 
-// The game treats the reserve list as "members not fighting": an empty reserve with 7
-// members means 7 fighters. The canonical reserve is everyone after the 4th slot.
-Party ReserveOf(const Party& party);
-
-// Valid character id (< 48, the game's character table size), no duplicate, at most kMaxParty.
-Party Sanitize(const Party& party);
-
-// True if party/reserve are consistent with what the mod would write.
-bool Consistent(const Party& party, const Party& reserve);
-
-// Replaces the party (and reserve list). The ids are copied into buffers owned by the
+// Replaces the party (and reserve list), see rules.h for what a valid party is. The ids are copied into buffers owned by the
 // mod and flagged so that the game never frees them. A player party is sanitized and
 // its reserve forced consistent; a party that came from the game (fromGame) is put back as-is.
 void WriteParty(const Party& party, const Party& reserve, bool fromGame);
@@ -196,8 +187,7 @@ int PartyActorCount();
 bool GiveCraftsIfNone(uint16_t id, const uint16_t* crafts, size_t max);
 
 // Characters the story never teaches crafts to (Clotilde, Lloyd, Rixia, Altina, Crow, McBurn,
-// Duvalie): their crafts come with their level. Normal crafts at levels 1, 15, 30, 45, 60 (in
-// list order), S-crafts (t_magic ids ending in 16-19 of their block of 20) from the start.
+// Duvalie): their crafts come with their level (rules::CraftsAtLevel).
 // Adds the ones their level reaches and they do not have yet; never removes any. Returns the
 // number added.
 int UnlockCraftsByLevel(uint16_t id, const uint16_t* crafts, size_t max);

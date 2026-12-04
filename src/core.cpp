@@ -7,6 +7,7 @@
 #include "anipatch.h"
 #include "hook.h"
 #include "log.h"
+#include "rules.h"
 #include "ui.h"
 
 namespace {
@@ -42,11 +43,11 @@ game::Party g_lastSeen;     // party seen at the previous tick
 game::Party g_lastWritten;  // party the mod wrote last
 game::Party g_gameReserve;  // reserve that came with the story's party
 
-bool SameSet(game::Party a, game::Party b) {
-  std::sort(a.begin(), a.end());
-  std::sort(b.begin(), b.end());
-  return a == b;
-}
+// Time `at` (GetTickCount) reached, wrap-around safe.
+bool Due(DWORD at) { return static_cast<LONG>(GetTickCount() - at) >= 0; }
+
+// Characters the story never makes playable (experimental, enemies): crafts by level, Rean's stats.
+bool NeverTaught(const CharInfo* c) { return c && (c->group == kGroupExperimental || c->group == kGroupEnemy); }
 
 void NotifyUi() {
   if (g_ui) PostMessageW(g_ui, WM_APP_REFRESH, 0, 0);
@@ -54,7 +55,7 @@ void NotifyUi() {
 
 // --- writes (main thread, g_mu held) ---------------------------------------------------
 
-game::Party BuildTeam() { return game::Sanitize(g_cfg.team); }
+game::Party BuildTeam() { return rules::Sanitize(g_cfg.team); }
 
 // New 3D models stream their textures for a few seconds: opening the formation menu right
 // away shows them invisible / white. The window says so until it is done.
@@ -84,7 +85,7 @@ void WriteMine() {
       game::GiveKitIfUnequipped(id, kit);
       game::GiveMasterQuartzIfNone(id, kit.masterQuartz);
       game::GiveWeaponIfNone(id, kit.weapon);
-      if (c && (c->group == kGroupExperimental || c->group == kGroupEnemy))
+      if (NeverTaught(c))
         game::UnlockCraftsByLevel(id, c->crafts, 8);  // by level, as they are never taught
       else if (c)
         game::GiveCraftsIfNone(id, c->crafts, 8);
@@ -95,10 +96,10 @@ void WriteMine() {
     game::RebuildArts(id);  // arts of quartz put in by the mod (or by an earlier version)
     // Characters the game never makes playable: brought up to Rean when below his level.
     // Decided from the loaded save itself (an older save puts them back at their low level).
-    if (g_cfg.copyReanStats && c && (c->group == kGroupExperimental || c->group == kGroupEnemy))
+    if (g_cfg.copyReanStats && NeverTaught(c))
       game::CopyStatsFromRean(id);
   }
-  game::WriteParty(team, game::ReserveOf(team), false);
+  game::WriteParty(team, rules::ReserveOf(team), false);
   g_lastWritten = game::ReadParty();
   g_lastSeen = g_lastWritten;
   g_snap.mineActive = true;
@@ -134,284 +135,268 @@ void RememberGameParty(const game::Party& party, const game::Party& reserve) {
 }
 
 // --- main-thread tick -------------------------------------------------------------------
+// Tick() runs every 100 ms on the game's thread, g_mu held. Each step below is one concern;
+// they run in this order.
 
-void Tick() {
-  std::lock_guard<std::mutex> lock(g_mu);
-  if (!g_snap.versionOk || !game::Ready()) return;
+// Characters kept loaded on every map: the story's party (its scenes need them), the player's
+// formation (field switch) and, as an option, everyone playable. Read by the actor hook, on
+// this same thread.
+void UpdatePreload() {
+  game::Party preload;
+  if (g_cfg.preloadAll)
+    for (const auto& c : kChars) preload.push_back(c.id);
+  for (auto id : g_snap.gameParty) preload.push_back(id);
+  for (auto id : g_cfg.team) preload.push_back(id);
+  hook::SetPreload(preload);
+}
 
-  // Characters kept loaded on every map: the story's party (its scenes need them), the
-  // player's formation (field switch) and, as an option, everyone playable. Read by the actor hook, on this same thread.
-  {
-    game::Party preload;
-    if (g_cfg.preloadAll)
-      for (const auto& c : kChars) preload.push_back(c.id);
-    for (auto id : g_snap.gameParty) preload.push_back(id);
-    for (auto id : g_cfg.team) preload.push_back(id);
-    hook::SetPreload(preload);
+// Characters the game has no battle status for (bosses): link them to a record, once the
+// tables are loaded, and again if the game rebuilds them (checked every 2 s).
+void EnsureGameData() {
+  static DWORD s_next = 0;
+  if (!Due(s_next)) return;
+  s_next = GetTickCount() + 2000;
+  for (const auto& c : kChars) {
+    if (c.battleStatus && c.dataDonor != 0xFFFF) game::EnsureBattleStatus(c.id, c.dataDonor, c.battleStatus);
+    if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
   }
+  game::EnsureEnemyCrafts();
+  // Crafts that a level-up just reached (characters the story never teaches).
+  if (g_cfg.giveStarterKit)
+    for (auto id : game::ReadParty())
+      if (const CharInfo* c = FindChar(id))
+        if (NeverTaught(c)) game::UnlockCraftsByLevel(id, c->crafts, 8);
+  game::EnsureEnemyWeapons();
+  game::EnsureModelFixes();
+}
 
-  // Characters the game has no battle status for (bosses): link them to a record, once the
-  // tables are loaded, and again if the game rebuilds them (checked every 2 s).
-  {
-    static DWORD s_nextStatus = 0;
-    if (static_cast<LONG>(GetTickCount() - s_nextStatus) >= 0) {
-      s_nextStatus = GetTickCount() + 2000;
-      for (const auto& c : kChars) {
-        if (c.battleStatus && c.dataDonor != 0xFFFF) game::EnsureBattleStatus(c.id, c.dataDonor, c.battleStatus);
-        if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
-      }
-      game::EnsureEnemyCrafts();
-      // Crafts that a level-up just reached (characters the story never teaches).
-      if (g_cfg.giveStarterKit)
-        for (auto id : game::ReadParty())
-          if (const CharInfo* c = FindChar(id))
-            if (c->group == kGroupExperimental || c->group == kGroupEnemy) game::UnlockCraftsByLevel(id, c->crafts, 8);
-      game::EnsureEnemyWeapons();
-      game::EnsureModelFixes();
-    }
-  }
-
-  const game::Party cur = game::ReadParty();
-  g_snap.altMode = game::AltPartyActive();
-  g_snap.inGame = !cur.empty();
-  bool changed = false;
-
-  if (cur != g_lastSeen) {
-    changed = true;
-    if (!g_lastWritten.empty() && cur != g_lastWritten && g_snap.mineActive &&
-        SameSet(cur, g_lastWritten)) {
-      // Same members, new order: the player used the formation menu. Keep that order for
-      // the player's own picks.
-      g_lastWritten = cur;
-      game::Party picks;
-      for (auto id : cur)
-        if (std::find(g_cfg.team.begin(), g_cfg.team.end(), id) != g_cfg.team.end()) picks.push_back(id);
-      g_cfg.team = picks;
-      ConfigSaveGeneral(g_cfg);
-      Log("formation reordered in game: %ls", TeamToString(cur).c_str());
-    } else if (cur != g_lastWritten && g_snap.inGame && !g_cfg.team.empty() &&
-               SameSet(cur, BuildTeam()) && game::Consistent(cur, game::ReadReserve())) {
-      // A save made with the player's formation was loaded: it is still "mine", and the
-      // story party remembered earlier must not be overwritten by it.
-      g_lastWritten = cur;
-      g_snap.mineActive = true;
-      Log("loaded party is the player's formation: %ls", TeamToString(cur).c_str());
-    } else if (cur != g_lastWritten) {
-      // The game (script, loaded save, title screen...) set a new party.
-      g_snap.mineActive = false;
-      if (g_snap.inGame) RememberGameParty(cur, game::ReadReserve());
-      Log("game set party: %ls", IdsToString(cur).c_str());
-      if (g_snap.priorityMine && !g_snap.safeMode && g_snap.inGame && !g_snap.altMode &&
-          !g_cfg.team.empty()) {
-        WriteMine();
-        g_snap.message = Tr(L"The story changed the party: your formation was put back.", L"L'histoire a changé l'équipe : ta formation a été remise.");
-      } else if (g_snap.inGame) {
-        g_snap.message = Tr(L"The story changed the party.", L"L'histoire a changé l'équipe.");
-      }
-    }
-    g_lastSeen = game::ReadParty();
-  }
-
-  // Safety net: while our party is in place, it must stay consistent (reserve included).
-  if (g_snap.mineActive && !g_snap.altMode) {
-    game::Party p = game::ReadParty(), r = game::ReadReserve();
-    if (!game::Consistent(p, r)) {
-      Log("inconsistent party detected (party=%ls reserve=%ls): fixing", IdsToString(p).c_str(),
-          IdsToString(r).c_str());
+// The party in memory changed since the last tick: formation menu, loaded save, or the story.
+// Returns true if it changed.
+bool FollowPartyChanges(const game::Party& cur) {
+  if (cur == g_lastSeen) return false;
+  if (!g_lastWritten.empty() && cur != g_lastWritten && g_snap.mineActive && rules::SameSet(cur, g_lastWritten)) {
+    // Same members, new order: the player used the formation menu. Keep that order for
+    // the player's own picks.
+    g_lastWritten = cur;
+    game::Party picks;
+    for (auto id : cur)
+      if (std::find(g_cfg.team.begin(), g_cfg.team.end(), id) != g_cfg.team.end()) picks.push_back(id);
+    g_cfg.team = picks;
+    ConfigSaveGeneral(g_cfg);
+    Log("formation reordered in game: %ls", TeamToString(cur).c_str());
+  } else if (cur != g_lastWritten && g_snap.inGame && !g_cfg.team.empty() && rules::SameSet(cur, BuildTeam()) &&
+             rules::Consistent(cur, game::ReadReserve())) {
+    // A save made with the player's formation was loaded: it is still "mine", and the
+    // story party remembered earlier must not be overwritten by it.
+    g_lastWritten = cur;
+    g_snap.mineActive = true;
+    Log("loaded party is the player's formation: %ls", TeamToString(cur).c_str());
+  } else if (cur != g_lastWritten) {
+    // The game (script, loaded save, title screen...) set a new party.
+    g_snap.mineActive = false;
+    if (g_snap.inGame) RememberGameParty(cur, game::ReadReserve());
+    Log("game set party: %ls", IdsToString(cur).c_str());
+    if (g_snap.priorityMine && !g_snap.safeMode && g_snap.inGame && !g_snap.altMode && !g_cfg.team.empty()) {
       WriteMine();
-      g_snap.message = Tr(L"Inconsistent party detected and repaired automatically.", L"Équipe incohérente détectée et réparée automatiquement.");
-      changed = true;
+      g_snap.message = Tr(L"The story changed the party: your formation was put back.", L"L'histoire a changé l'équipe : ta formation a été remise.");
+    } else if (g_snap.inGame) {
+      g_snap.message = Tr(L"The story changed the party.", L"L'histoire a changé l'équipe.");
     }
   }
+  g_lastSeen = game::ReadParty();
+  return true;
+}
 
-  Pending todo = g_pending;
+// Safety net: while our party is in place, it must stay consistent (reserve included).
+// Returns true if it had to be repaired.
+bool KeepPartyConsistent() {
+  if (!g_snap.mineActive || g_snap.altMode) return false;
+  game::Party p = game::ReadParty(), r = game::ReadReserve();
+  if (rules::Consistent(p, r)) return false;
+  Log("inconsistent party detected (party=%ls reserve=%ls): fixing", IdsToString(p).c_str(), IdsToString(r).c_str());
+  WriteMine();
+  g_snap.message = Tr(L"Inconsistent party detected and repaired automatically.", L"Équipe incohérente détectée et réparée automatiquement.");
+  return true;
+}
+
+// Requests from the window (Apply, Restore, Repair). Returns true if there was one.
+bool RunPendingRequest() {
+  const Pending todo = g_pending;
   g_pending = Pending::None;
-  if (todo != Pending::None) {
-    changed = true;
-    if (!g_snap.inGame) {
-      g_snap.message = Tr(L"Load a save first.", L"Charge une partie d'abord.");
-    } else if (g_snap.altMode) {
-      g_snap.message = Tr(L"Special story mode active: the party cannot be changed right now.", L"Mode spécial de l'histoire actif : modification impossible pour l'instant.");
-    } else if (todo == Pending::ApplyMine) {
-      if (BuildTeam().empty()) {
-        g_snap.message = Tr(L"Tick at least one character.", L"Coche au moins un personnage.");
-      } else {
-        WriteMine();
-        g_snap.message = Tr(L"Your formation is applied.", L"Ta formation est appliquée.");
-      }
-    } else if (todo == Pending::RestoreGame) {
-      if (!g_snap.mineActive)
-        g_snap.message = Tr(L"This already is the game's formation.", L"C'est déjà la formation prévue par le jeu.");
-      else if (WriteGame())
-        g_snap.message = Tr(L"The game's formation is back.", L"Formation prévue par le jeu remise.");
-      else
-        g_snap.message = Tr(L"No game formation known yet.", L"Aucune formation du jeu connue pour l'instant.");
-    } else if (todo == Pending::Repair) {
-      if (WriteGame()) {
-        g_snap.message = Tr(L"Repaired: story formation back, priority to the game.", L"Réparé : formation de l'histoire remise, priorité au jeu.");
-      } else {
-        // No story party known: at least make the current one consistent.
-        game::Party p = game::Sanitize(game::ReadParty());
-        if (p.empty()) p = {0};  // Rean alone is always valid
-        game::WriteParty(p, game::ReserveOf(p), false);
-        g_lastWritten = g_lastSeen = game::ReadParty();
-        hook::RefreshFieldActors();
-        g_snap.mineActive = false;
-        g_snap.message = Tr(L"Repaired: current party put in order, priority to the game.", L"Réparé : équipe actuelle remise en ordre, priorité au jeu.");
-      }
-      g_snap.safeMode = false;
+  if (todo == Pending::None) return false;
+  if (!g_snap.inGame) {
+    g_snap.message = Tr(L"Load a save first.", L"Charge une partie d'abord.");
+  } else if (g_snap.altMode) {
+    g_snap.message = Tr(L"Special story mode active: the party cannot be changed right now.", L"Mode spécial de l'histoire actif : modification impossible pour l'instant.");
+  } else if (todo == Pending::ApplyMine) {
+    if (BuildTeam().empty()) {
+      g_snap.message = Tr(L"Tick at least one character.", L"Coche au moins un personnage.");
+    } else {
+      WriteMine();
+      g_snap.message = Tr(L"Your formation is applied.", L"Ta formation est appliquée.");
     }
+  } else if (todo == Pending::RestoreGame) {
+    if (!g_snap.mineActive)
+      g_snap.message = Tr(L"This already is the game's formation.", L"C'est déjà la formation prévue par le jeu.");
+    else if (WriteGame())
+      g_snap.message = Tr(L"The game's formation is back.", L"Formation prévue par le jeu remise.");
+    else
+      g_snap.message = Tr(L"No game formation known yet.", L"Aucune formation du jeu connue pour l'instant.");
+  } else if (todo == Pending::Repair) {
+    if (WriteGame()) {
+      g_snap.message = Tr(L"Repaired: story formation back, priority to the game.", L"Réparé : formation de l'histoire remise, priorité au jeu.");
+    } else {
+      // No story party known: at least make the current one consistent.
+      game::Party p = rules::Sanitize(game::ReadParty());
+      if (p.empty()) p = {0};  // Rean alone is always valid
+      game::WriteParty(p, rules::ReserveOf(p), false);
+      g_lastWritten = g_lastSeen = game::ReadParty();
+      hook::RefreshFieldActors();
+      g_snap.mineActive = false;
+      g_snap.message = Tr(L"Repaired: current party put in order, priority to the game.", L"Réparé : équipe actuelle remise en ordre, priorité au jeu.");
+    }
+    g_snap.safeMode = false;
   }
+  return true;
+}
 
-  // Leaders without field animations (Altina, Clotilde): load their battle animation pack
-  // once per actor, so their field attack has something to play.
-  if (g_snap.inGame) {
-    static void* s_doneFor = nullptr;   // actor already prepared
-    static void* s_lastActor = nullptr;
-    static DWORD s_nextTry = 0;
-    static DWORD s_nextCheck = 0;
-    void* actor = nullptr;
-    uint16_t id = game::ControlledCharId(&actor);
-    if (actor != s_lastActor) {
-      s_lastActor = actor;
-      s_doneFor = nullptr;  // prepared again each time it is taken (packages can be unloaded)
-      if (actor) Log("controlled character is now %u", id);
-    }
-    // A battle unloads what was loaded for the field attack (Clotilde's first attack after a
-    // battle only played the animation): prepared again half a second after it ends.
-    static bool s_wasInBattle = false;
-    const bool inBattle = game::InBattle();
-    if (s_wasInBattle && !inBattle) {
+// Leaders without field animations (Altina, Clotilde...): load their battle animation pack
+// once per actor, so their field attack has something to play. Then the field attack's reach
+// and the hits the game's own collision misses.
+void TickFieldCharacter() {
+  static void* s_doneFor = nullptr;  // actor already prepared
+  static void* s_lastActor = nullptr;
+  static DWORD s_nextTry = 0;
+  static DWORD s_nextCheck = 0;
+  void* actor = nullptr;
+  uint16_t id = game::ControlledCharId(&actor);
+  if (actor != s_lastActor) {
+    s_lastActor = actor;
+    s_doneFor = nullptr;  // prepared again each time it is taken (packages can be unloaded)
+    if (actor) Log("controlled character is now %u", id);
+  }
+  // A battle unloads what was loaded for the field attack (Clotilde's first attack after a
+  // battle only played the animation): prepared again half a second after it ends.
+  static bool s_wasInBattle = false;
+  const bool inBattle = game::InBattle();
+  if (s_wasInBattle && !inBattle) {
+    s_doneFor = nullptr;
+    s_nextTry = GetTickCount() + 500;
+    Log("battle over: field attack of char %u to be prepared again", id);
+  }
+  s_wasInBattle = inBattle;
+  const CharInfo* c = id != 0xFFFF && !inBattle ? FindChar(id) : nullptr;
+  // The engine can free an actor and reuse its address (map change): the address alone does
+  // not prove the preparation is still there, so the script is checked once a second.
+  if (actor && actor == s_doneFor && Due(s_nextCheck)) {
+    s_nextCheck = GetTickCount() + 1000;
+    if (!anipatch::FieldAttackReady(actor, id)) {
+      Log("field attack: char %u lost its preparation (new actor?), preparing again", id);
       s_doneFor = nullptr;
-      s_nextTry = GetTickCount() + 500;
-      Log("battle over: field attack of char %u to be prepared again", id);
-    }
-    s_wasInBattle = inBattle;
-    const CharInfo* c = id != 0xFFFF && !inBattle ? FindChar(id) : nullptr;
-    // The engine can free an actor and reuse its address (map change): the address alone does
-    // not prove the preparation is still there, so the script is checked once a second.
-    if (actor && actor == s_doneFor && static_cast<LONG>(GetTickCount() - s_nextCheck) >= 0) {
-      s_nextCheck = GetTickCount() + 1000;
-      if (!anipatch::FieldAttackReady(actor, id)) {
-        Log("field attack: char %u lost its preparation (new actor?), preparing again", id);
-        s_doneFor = nullptr;
-      }
-    }
-    // Retried (once a second) until it works: the script may not be ready yet.
-    if (c && c->battleAnimsOnField && actor && actor != s_doneFor &&
-        static_cast<LONG>(GetTickCount() - s_nextTry) >= 0) {
-      if (anipatch::PrepareFieldAttack(actor, id)) s_doneFor = actor;
-      else s_nextTry = GetTickCount() + 1000;
-    }
-    if (id == 22 && actor == s_doneFor) anipatch::TickMecha(actor);
-    else anipatch::HideMechaIfShown();
-
-    // Field-attack reach, and what each field attack actually targeted (diagnostic).
-    static uint16_t s_reachFor = 0xFFFF;
-    if (actor && id != s_reachFor) {
-      float reach = game::EnsureFieldAttackReach(id);
-      if (reach >= 0.0f) {
-        s_reachFor = id;
-        Log("field attack: reach of char %u = %.2f", id, reach);
-      }
-    }
-    // Altina's and Crow's attack effects (battle effects) have no field collision: the
-    // game picks a target but nothing ever hits it. Stun it ourselves when the blow lands.
-    static uint16_t s_lastState = 0;
-    static void* s_pendingTarget = nullptr;
-    static uint16_t s_pendingBy = 0xFFFF;
-    static DWORD s_hitAt = 0;
-    static bool s_pendingObject = false;  // crates: no target is picked for them
-    if (actor) {
-      uint16_t state = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(actor) + 0x998);
-      if (state == 0x66 && s_lastState != 0x66) {
-        auto* field = static_cast<uint8_t*>(game::FieldObject());
-        auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
-        if (id == 22 || id == 23 || id == 27 || id == 29) {
-          s_pendingTarget = target;
-          s_pendingObject = true;
-          s_pendingBy = id;
-          s_hitAt = GetTickCount() + 450;
-        }
-      }
-      s_lastState = state;
-    }
-    if ((s_pendingTarget || s_pendingObject) && static_cast<LONG>(GetTickCount() - s_hitAt) >= 0) {
-      if (id == s_pendingBy) {
-        if (s_pendingTarget) game::HitFieldMonster(s_pendingTarget, s_pendingBy);
-        game::HitFieldObject(s_pendingBy);
-      }
-      s_pendingTarget = nullptr;
-      s_pendingObject = false;
     }
   }
+  // Retried (once a second) until it works: the script may not be ready yet.
+  if (c && c->battleAnimsOnField && actor && actor != s_doneFor && Due(s_nextTry)) {
+    if (anipatch::PrepareFieldAttack(actor, id)) s_doneFor = actor;
+    else s_nextTry = GetTickCount() + 1000;
+  }
+  if (id == 22 && actor == s_doneFor) anipatch::TickMecha(actor);
+  else anipatch::HideMechaIfShown();
 
-  // Heartbeat: proves in the log that this loop keeps running.
-  {
-    static DWORD s_nextBeat = 0;
-    static unsigned s_ticks = 0;
-    ++s_ticks;
-    if (static_cast<LONG>(GetTickCount() - s_nextBeat) >= 0) {
-      s_nextBeat = GetTickCount() + 60000;
-      Log("alive: %u ticks, party %ls | mod work: %.0f us avg, %.0f us max per tick | party actors on the map: %d",
-          s_ticks, IdsToString(game::ReadParty()).c_str(), g_tickCount ? g_tickTotalUs / g_tickCount : 0.0,
-          g_tickMaxUs, game::PartyActorCount());
-      g_tickTotalUs = g_tickMaxUs = 0.0;
-      g_tickCount = 0;
+  // Field-attack reach, and what each field attack actually targeted (diagnostic).
+  static uint16_t s_reachFor = 0xFFFF;
+  if (actor && id != s_reachFor) {
+    float reach = game::EnsureFieldAttackReach(id);
+    if (reach >= 0.0f) {
+      s_reachFor = id;
+      Log("field attack: reach of char %u = %.2f", id, reach);
     }
   }
-
-  // Scenes: the controlled character stays visible during a map event. If it is not one of
-  // the characters the story expects, control goes to the story's leader for the scene and
-  // comes back afterwards (not during a battle).
-  {
-    static bool s_inEvent = false;
-    static uint16_t s_savedLeader = 0xFFFF;
-    const bool ev = g_snap.inGame && game::EventRunning();
-    if (ev && !s_inEvent) {
-      const uint16_t leader = game::FieldLeader();
-      const auto& story = g_snap.gameParty;
-      std::string name = game::EventName();
-      std::string lower = name;
-      for (auto& ch : lower) ch = static_cast<char>(tolower(static_cast<unsigned char>(ch)));
-      // Interactions, not cut-scenes: chests (tbox*), items on the ground (LP_dropItem), boxes
-      // (LP_mbox00_Get, LP_kbox00_Get)... all "LP_" events. Switching the controlled character
-      // in the middle breaks them (chest not opening, item picked up again and again).
-      // Same for the controlled character's own actions run as events (AniClimbDown on a ladder:
-      // switching in the middle froze the game).
-      // Horseback: getting on the horse is itself an event (TK_horse), and quest scenes start
-      // while riding. Switching then (and back in the middle of mounting) left a rider with no
-      // horse, running on foot: on a mount (controlled actor = the horse, id 64...) control is
-      // always kept.
-      const bool mounted = game::ControlledCharId(nullptr) != 0xFFFF && game::ControlledCharId(nullptr) >= 48;
-      const bool small = mounted || lower.find("horse") != std::string::npos ||
-                         lower.rfind("lp_", 0) == 0 || lower.rfind("_lp_", 0) == 0 ||
-                         lower.rfind("ani", 0) == 0 || lower.find("climb") != std::string::npos ||
-                         lower.find("tbox") != std::string::npos || lower.find("chest") != std::string::npos ||
-                         lower.find("treasure") != std::string::npos || lower.find("dropitem") != std::string::npos;
-      Log("event: %s%s", name.c_str(),
-          mounted ? " (on horseback, control kept)" : small ? " (interaction, control kept)" : "");
-      if (!small && !story.empty() && leader != 0xFFFF &&
-          std::find(story.begin(), story.end(), leader) == story.end() && hook::ChangeLeader(story[0])) {
-        s_savedLeader = leader;
-        Log("scene: control goes from %u to the story's leader %u", leader, story[0]);
-      }
-    } else if (!ev && s_inEvent) {
-      if (s_savedLeader != 0xFFFF && !game::InBattle()) {
-        const game::Party now = game::ReadParty();
-        if (std::find(now.begin(), now.end(), s_savedLeader) != now.end() && hook::ChangeLeader(s_savedLeader))
-          Log("scene over: control back to %u", s_savedLeader);
-        s_savedLeader = 0xFFFF;
+  // Altina's and Crow's attack effects (battle effects) have no field collision: the
+  // game picks a target but nothing ever hits it. Stun it ourselves when the blow lands.
+  static uint16_t s_lastState = 0;
+  static void* s_pendingTarget = nullptr;
+  static uint16_t s_pendingBy = 0xFFFF;
+  static DWORD s_hitAt = 0;
+  static bool s_pendingObject = false;  // crates: no target is picked for them
+  if (actor) {
+    uint16_t state = *reinterpret_cast<uint16_t*>(static_cast<uint8_t*>(actor) + 0x998);
+    if (state == 0x66 && s_lastState != 0x66) {
+      auto* field = static_cast<uint8_t*>(game::FieldObject());
+      auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
+      if (id == 22 || id == 23 || id == 27 || id == 29) {
+        s_pendingTarget = target;
+        s_pendingObject = true;
+        s_pendingBy = id;
+        s_hitAt = GetTickCount() + 450;
       }
     }
-    if (ev != s_inEvent && !(!ev && s_savedLeader != 0xFFFF)) s_inEvent = ev;
+    s_lastState = state;
   }
+  if ((s_pendingTarget || s_pendingObject) && Due(s_hitAt)) {
+    if (id == s_pendingBy) {
+      if (s_pendingTarget) game::HitFieldMonster(s_pendingTarget, s_pendingBy);
+      game::HitFieldObject(s_pendingBy);
+    }
+    s_pendingTarget = nullptr;
+    s_pendingObject = false;
+  }
+}
 
-  if (g_snap.modelsLoading && static_cast<LONG>(GetTickCount() - g_modelsReadyAt) >= 0) {
+// Heartbeat: proves in the log that this loop keeps running.
+void Heartbeat() {
+  static DWORD s_nextBeat = 0;
+  static unsigned s_ticks = 0;
+  ++s_ticks;
+  if (!Due(s_nextBeat)) return;
+  s_nextBeat = GetTickCount() + 60000;
+  Log("alive: %u ticks, party %ls | mod work: %.0f us avg, %.0f us max per tick | party actors on the map: %d",
+      s_ticks, IdsToString(game::ReadParty()).c_str(), g_tickCount ? g_tickTotalUs / g_tickCount : 0.0, g_tickMaxUs,
+      game::PartyActorCount());
+  g_tickTotalUs = g_tickMaxUs = 0.0;
+  g_tickCount = 0;
+}
+
+// Scenes: the controlled character stays visible during a map event. If it is not one of
+// the characters the story expects, control goes to the story's leader for the scene and
+// comes back afterwards (not during a battle). Interactions and horseback events keep control
+// (rules::ClassifyEvent).
+void FollowScenes() {
+  static bool s_inEvent = false;
+  static uint16_t s_savedLeader = 0xFFFF;
+  const bool ev = g_snap.inGame && game::EventRunning();
+  if (ev && !s_inEvent) {
+    const uint16_t leader = game::FieldLeader();
+    const auto& story = g_snap.gameParty;
+    const std::string name = game::EventName();
+    const rules::EventKind kind = rules::ClassifyEvent(name, game::ControlledCharId(nullptr));
+    Log("event: %s%s", name.c_str(),
+        kind == rules::EventKind::Horseback     ? " (on horseback, control kept)"
+        : kind == rules::EventKind::Interaction ? " (interaction, control kept)"
+                                                : "");
+    if (kind == rules::EventKind::Scene && !story.empty() && leader != 0xFFFF &&
+        std::find(story.begin(), story.end(), leader) == story.end() && hook::ChangeLeader(story[0])) {
+      s_savedLeader = leader;
+      Log("scene: control goes from %u to the story's leader %u", leader, story[0]);
+    }
+  } else if (!ev && s_inEvent) {
+    if (s_savedLeader != 0xFFFF && !game::InBattle()) {
+      const game::Party now = game::ReadParty();
+      if (std::find(now.begin(), now.end(), s_savedLeader) != now.end() && hook::ChangeLeader(s_savedLeader))
+        Log("scene over: control back to %u", s_savedLeader);
+      s_savedLeader = 0xFFFF;
+    }
+  }
+  if (ev != s_inEvent && !(!ev && s_savedLeader != 0xFFFF)) s_inEvent = ev;
+}
+
+// What the window shows. Returns true if something it shows changed.
+bool UpdateSnapshot() {
+  bool changed = false;
+  if (g_snap.modelsLoading && Due(g_modelsReadyAt)) {
     g_snap.modelsLoading = false;
     changed = true;
   }
-
   g_snap.current = game::ReadParty();
   g_snap.team = g_cfg.team;
   // Field check: keep the last answer while there is no field (battle, menus, loading).
@@ -421,6 +406,26 @@ void Tick() {
     g_snap.fieldStale = stale;
     changed = true;
   }
+  return changed;
+}
+
+void Tick() {
+  std::lock_guard<std::mutex> lock(g_mu);
+  if (!g_snap.versionOk || !game::Ready()) return;
+  UpdatePreload();
+  EnsureGameData();
+
+  const game::Party cur = game::ReadParty();
+  g_snap.altMode = game::AltPartyActive();
+  g_snap.inGame = !cur.empty();
+  bool changed = FollowPartyChanges(cur);
+  changed |= KeepPartyConsistent();
+  changed |= RunPendingRequest();
+
+  if (g_snap.inGame) TickFieldCharacter();
+  Heartbeat();
+  FollowScenes();
+  changed |= UpdateSnapshot();
   if (changed) NotifyUi();
 }
 
