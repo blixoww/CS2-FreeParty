@@ -167,12 +167,9 @@ one copy per actor. On each copy of `npc071` or `npc073`:
 - **Horse**: getting on a horse is a game event (`TK_horse`) and quest scenes start while
   riding. The mod used to hand control to the story's leader there and back in the middle of
   mounting, which left a rider running on foot with no horse: on horseback and during horse
-  events, control is now always kept. Their scripts also had no riding animation: when their
-  script is read (`0x5E24A0`, hooked), the mod gives it a larger copy (game allocator
-  `0x6B14A0`, old block freed by `0x6B1430`) with Rean's (McBurn) or Laura's (Duvalie) 12
-  riding functions, `Ani_HS1_Load`, an `OnChangeSkin` that loads the riding package and the 7
-  `RIDE_HORSE` clips in their `AnimeClipTable` (records of `0x44` bytes: kind, package, clip).
-  Crow, Altina and Clotilde still have none.
+  events, control is now always kept. Their scripts have no riding animation, so there is no
+  rider pose for them. I tried giving them Rean's and Laura's (a copy of the script with the
+  riding functions and the `RIDE_HORSE` clips): nothing showed, so I removed that code. Crow, Altina and Clotilde are in the same case.
 - **Cutscenes**: the story never expects them. As for every character, the mod hands control
   to the story's leader during scenes.
 

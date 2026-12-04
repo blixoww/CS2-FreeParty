@@ -25,10 +25,4 @@ void HideMechaIfShown();
 // field and battle alike): gives McBurn's and Duvalie's copies the link animations they lack.
 void OnScriptLoaded(void* actor, const char* name);
 
-// Called (by the hook on 0x5E24A0) right after the game read an animation script file into an
-// actor's script holder, before any of it runs. For McBurn and Duvalie, who have no riding
-// animation, the holder gets a larger copy of their script with riding functions added.
-// Returns the holder's script (the new copy when replaced).
-void* OnScriptFileRead(void* holder, const char* path, void* data);
-
 }  // namespace anipatch

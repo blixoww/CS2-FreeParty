@@ -178,12 +178,10 @@ utilisé sur le terrain et en combat, une copie par acteur. Sur chaque copie de 
   lancent pendant qu'on chevauche. Le mod passait alors la main au leader de l'histoire puis la
   rendait en pleine montée en selle, ce qui laissait un cavalier courir à pied sans cheval : à
   cheval et pendant les événements de cheval, la main est maintenant toujours gardée. Leurs
-  scripts n'avaient pas non plus d'animation d'équitation : quand leur script est lu
-  (`0x5E24A0`, intercepté), le mod lui donne une copie plus grande (allocateur du jeu
-  `0x6B14A0`, ancien bloc libéré par `0x6B1430`) avec les 12 fonctions d'équitation de Rean
-  (McBurn) ou de Laura (Duvalie), `Ani_HS1_Load`, un `OnChangeSkin` qui charge le paquet
-  d'équitation et les 7 clips `RIDE_HORSE` dans leur `AnimeClipTable` (fiches de `0x44`
-  octets : type, paquet, clip). Crow, Altina et Clotilde n'en ont toujours pas.
+  scripts n'ont aucune animation d'équitation, donc pas de posture de cavalier. J'ai essayé de
+  leur greffer celles de Rean et de Laura (copie du script avec les fonctions et les clips
+  `RIDE_HORSE`) : rien ne s'affichait, j'ai retiré ce code. Crow, Altina et Clotilde
+  sont dans le même cas.
 - **Cinématiques** : l'histoire ne les attend jamais. Comme pour tout personnage, le mod donne
   la main au leader prévu par l'histoire pendant les scènes.
 
