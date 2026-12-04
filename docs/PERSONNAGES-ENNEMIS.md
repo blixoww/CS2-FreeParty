@@ -35,6 +35,12 @@ combat, `alnpcNNN.dat`).
 Les ids 24 à 33 sont dans la plage des membres d'équipe (le code de sauvegarde gère 48
 personnages), comme Altina (22) et Crow (23). Les ids 34 à 43 sont libres.
 
+Tout ce que le mod construit pour l'un d'eux est dans **une seule fiche**, `kEnemies` dans
+`src/characters.h` : script d'animation, donneur de données, arme, crafts, fonctions des liens,
+modèle de terrain et cadrage des portraits. Ajouter un autre boss commence par une nouvelle
+fiche, sa ligne dans `kChars` et ses quartz de départ ; les tests (`tests/tests.cpp`) vérifient
+qu'ils concordent.
+
 ## 2. Ce qui manquait, et ce que fait le mod
 
 Toutes les tables « de groupe » du jeu s'arrêtent à Crow (id 23). Le mod ajoute les fiches

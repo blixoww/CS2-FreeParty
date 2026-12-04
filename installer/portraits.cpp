@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/characters.h"
 #include "bc7_tables.h"
 
 namespace portraits {
@@ -842,15 +843,8 @@ class Pka {
   std::map<std::string, Loc> locs_;           // package -> location
 };
 
-struct Char {
-  int id;
-  const char* model;    // CS2 battle model number
-  const char* reverie;  // Reverie character number
-  const wchar_t* name;
-  double faceZoom;  // small faces of the I_CHR_F sheet (FaceFrom)
-  int faceSkip;
-};
-const Char kChars[] = {{27, "071", "034", L"McBurn", 1.0, 0}, {29, "073", "035", L"Duvalie", 1.22, 34}};
+// The characters come from kEnemies (src/characters.h): id, battle model number (their script
+// "npc071" -> "071"), Reverie character number and face framing.
 const char kCrowId[] = "023", kCrowModel[] = "018";
 
 }  // namespace
@@ -864,9 +858,18 @@ std::wstring FindReverie(const std::vector<std::wstring>& steamLibraries) {
 }
 
 const std::vector<std::wstring>& Names() {
-  static const std::vector<std::wstring> names = {
-      L"I_CHR_027", L"I_CHR_BU_027", L"I_CHR_F_027", L"I_BTLFN071", L"I_BTLNN071", L"I_BTLCBN071", L"I_BTLCEN071",
-      L"I_CHR_029", L"I_CHR_BU_029", L"I_CHR_F_029", L"I_BTLFN073", L"I_BTLNN073", L"I_BTLCBN073", L"I_BTLCEN073"};
+  static const std::vector<std::wstring> names = [] {
+    std::vector<std::wstring> out;
+    for (const auto& e : kEnemies) {
+      wchar_t id[8];
+      wsprintfW(id, L"%03u", e.id);
+      const std::string m = e.script + 3;  // "npc071" -> "071"
+      const std::wstring model(m.begin(), m.end());
+      for (const wchar_t* p : {L"I_CHR_", L"I_CHR_BU_", L"I_CHR_F_"}) out.push_back(p + std::wstring(id));
+      for (const wchar_t* p : {L"I_BTLFN", L"I_BTLNN", L"I_BTLCBN", L"I_BTLCEN"}) out.push_back(p + model);
+    }
+    return out;
+  }();
   return names;
 }
 
@@ -877,14 +880,14 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
   };
   const std::wstring assets = cs2Dir + L"\\data\\asset\\D3D11\\";
   std::vector<std::string> wanted;
-  for (const auto& c : kChars)
+  for (const auto& c : kEnemies)
     for (const char* p : {"I_ST_C", "I_FC_C", "I_BTLFC", "I_BTLCBC", "I_BTLCEC"})
       wanted.push_back(std::string(p) + c.reverie + ".pkg");
   Pka pka;
   if (!pka.Open(reverieDir + L"\\data\\asset\\D3D11\\assets.pka", wanted)) return fail(L"Reverie's assets.pka not readable");
 
   int made = 0;
-  for (const auto& c : kChars) {
+  for (const auto& c : kEnemies) {
     Img st, fc, btlfc, cb, ce;
     const std::string r = c.reverie;
     if (!pka.Texture("I_ST_C" + r + ".pkg", &st) || !pka.Texture("I_FC_C" + r + ".pkg", &fc) ||
@@ -892,7 +895,7 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
         !pka.Texture("I_BTLCEC" + r + ".pkg", &ce))
       return fail(L"a Reverie portrait could not be decoded");
     std::map<std::string, Img> img;
-    const std::wstring name = c.name;
+    const std::wstring name = CharName(c.id);
 
     img["CHR"] = Resize(st, 1024, 1024);
 
@@ -939,7 +942,7 @@ int Make(const std::wstring& cs2Dir, const std::wstring& reverieDir, const std::
 
     char cid[4];
     snprintf(cid, sizeof(cid), "%03d", c.id);
-    const std::string id3 = cid, id2 = id3.substr(1), crow3 = kCrowId, crow2 = crow3.substr(1), m = c.model,
+    const std::string id3 = cid, id2 = id3.substr(1), crow3 = kCrowId, crow2 = crow3.substr(1), m = c.script + 3,
                       cm = kCrowModel;
     struct Target {
       const char* kind;

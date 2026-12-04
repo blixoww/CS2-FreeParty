@@ -8,6 +8,7 @@
 #include <string>
 
 #include "anifile.h"
+#include "characters.h"
 #include "game.h"
 #include "log.h"
 
@@ -182,16 +183,10 @@ bool AlreadyPatched(const Script& live) {
   return i >= 0 && *Entry(live, i) >= 0x200000;
 }
 
-// Animation script of each character the mod gives a field attack to.
+// Animation script of each character the mod gives a field attack to (characters.h).
 const char* FieldAttackScript(uint16_t id) {
-  switch (id) {
-    case 19: return "npc016";  // Clotilde
-    case 22: return "npc070";  // Altina
-    case 23: return "npc018";  // Crow
-    case 27: return "npc071";  // McBurn
-    case 29: return "npc073";  // Duvalie
-  }
-  return nullptr;
+  const CharInfo* c = FindChar(id);
+  return c ? c->fieldAttackScript : nullptr;
 }
 
 // The rewrite of character `id`'s loaded script.

@@ -35,6 +35,11 @@ I looked up each requested character in `t_name.tbl` (id and model), in
 Ids 24 to 33 are in the party member range (the save code handles 48 characters), like Altina
 (22) and Crow (23). Ids 34 to 43 are free.
 
+Everything the mod builds for one of them is in **one sheet**, `kEnemies` in
+`src/characters.h`: animation script, data donor, weapon, crafts, link functions, field model
+and portrait framing. Adding another boss starts with a new sheet, its line in `kChars` and its
+starter quartz; the tests (`tests/tests.cpp`) check that they agree.
+
 ## 2. What was missing, and what the mod does
 
 Every "party" table of the game stops at Crow (id 23). The mod adds the missing records **in

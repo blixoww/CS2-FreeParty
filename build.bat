@@ -19,8 +19,8 @@ rem Sources du mod (sans dllmain.cpp, le point d'entree de la DLL), aussi liees 
 set "MOD_SRC=src\core.cpp src\game.cpp src\equipment.cpp src\tables.cpp src\fieldcombat.cpp src\hook.cpp src\patch.cpp src\anifile.cpp src\fieldattack.cpp src\links.cpp src\rules.cpp src\config.cpp src\ui.cpp src\log.cpp"
 
 echo [0/3] Tests (tests\tests.cpp, sans lancer le jeu)
-"%CXX%" %FLAGS% -DWIN32_LEAN_AND_MEAN tests\tests.cpp %MOD_SRC% installer\pack.cpp ^
-  -o build\tests.exe -luser32 -lgdi32 -lkernel32
+"%CXX%" %FLAGS% -DWIN32_LEAN_AND_MEAN tests\tests.cpp %MOD_SRC% installer\pack.cpp installer\portraits.cpp ^
+  -o build\tests.exe -luser32 -lgdi32 -lkernel32 -lmsimg32
 if errorlevel 1 exit /b 1
 build\tests.exe
 if errorlevel 1 (

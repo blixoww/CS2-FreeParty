@@ -14,7 +14,7 @@ write of the game's memory happens on the game's main thread (`core.cpp`).
 | `ui.cpp` | The F8 window (its own thread, only posts requests) |
 | `config.cpp` | `CS2FreeParty.ini` |
 | `rules.cpp` / `rules.h` | Decisions that do not touch the game: valid party, kind of map event, crafts by level. Tested |
-| `characters.h` | Characters, kits, crafts, weapons and quartz given by the mod |
+| `characters.h` | Characters (`kChars`), one sheet per enemy made playable (`kEnemies`: script, donor, weapon, crafts, links, portraits), starter quartz |
 | `addresses.h` | Every game function the mod calls or hooks, with its first bytes (checked at start-up) |
 | `patch.cpp` / `patch.h` | Patching the game's code: hooks, checks of the original bytes |
 | `hook.cpp` | The hooks: actor sync (`0x553830`), script loader (`0x5009A0`), game debug log; leader change, actor release |
@@ -36,7 +36,7 @@ write of the game's memory happens on the game's main thread (`core.cpp`).
 |---|---|
 | `installer.cpp` | Window, install, update, uninstall |
 | `pack.cpp` | Data pack `CS2FreeParty.pak` (LZMS) |
-| `portraits.cpp` | `/makepack`: portraits made from Trails into Reverie |
+| `portraits.cpp` | `/makepack`: portraits made from Trails into Reverie (characters from `kEnemies`) |
 
 ## Tests (`tests/tests.cpp`)
 

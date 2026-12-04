@@ -156,22 +156,23 @@ int EnsureBattleStatus(uint16_t id, uint16_t donor, const char* script);
 // Returns the number of tables changed, -1 if they are not there yet. Main thread only.
 int EnsurePartyData(uint16_t id, uint16_t donor);
 
-// Adds the crafts of kEnemyCrafts to the craft table, t_magic "magic": [game+0x1082EC]
+// Adds the enemies' crafts (kEnemies) to the craft table, t_magic "magic": [game+0x1082EC]
 // +0x20/+0x24, 0x50 bytes, looked up by id (0x519A80). Layout (loader 0x50E670): +0 id, +2
 // character, +4 order, +0x10 name, +0x14 description, +0x18 flags, +0x1C category (30 craft,
 // 31 S-craft), +0x20 power, +0x2C chance, +0x30 turns, +0x38 shape, range, area, kind, +0x3C
 // effect, +0x40 CP, +0x44 animation function, +0x49 unbalance. Main thread only.
 int EnsureEnemyCrafts();
 
-// Adds the weapons of kEnemyWeapons to the item table, t_item: [game+0x1082E8], records of
+// Adds the enemies' weapons (kEnemies) to the item table, t_item: [game+0x1082E8], records of
 // 0x64 bytes (+0x14 id, +0x16 character, +0x24 name, +0x28 description), found through the
 // object's own index, +0x28 + id * 4 (0x519A10, ids up to 4999). A copy of the base weapon's
 // record, outside the game's array, is put in the index. Main thread only.
 int EnsureEnemyWeapons();
 
-// Applies kModelFixes to the name table, t_name: [game+0x108308] +0x20/+0x24, 0x34 bytes, u16
-// id at +0, model at +8; the lookup by id (0x51B3C0) returns the first record of the id. Only
-// changes a model that is exactly `from`. Main thread only.
+// Fixes the enemies' field model (kEnemies, fieldModelFrom) in the name table, t_name:
+// [game+0x108308] +0x20/+0x24, 0x34 bytes, u16 id at +0, model at +8; the lookup by id
+// (0x51B3C0) returns the first record of the id. Only changes a model that is exactly
+// `fieldModelFrom` (to "C_<SCRIPT>"). Main thread only.
 int EnsureModelFixes();
 
 // Field-attack reach ([game + 0x108318]: 0x28-byte records keyed by character id, reach at

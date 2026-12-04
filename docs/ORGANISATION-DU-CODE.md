@@ -14,7 +14,7 @@ Où se trouve chaque partie du mod, pour qui veut le lire ou le modifier. Toutes
 | `ui.cpp` | La fenêtre F8 (son propre fil, elle ne fait que poster des demandes) |
 | `config.cpp` | `CS2FreeParty.ini` |
 | `rules.cpp` / `rules.h` | Décisions qui ne touchent pas le jeu : équipe valide, nature d'un événement de carte, crafts par niveau. Testées |
-| `characters.h` | Personnages, kits, crafts, armes et quartz donnés par le mod |
+| `characters.h` | Personnages (`kChars`), une fiche par ennemi rendu jouable (`kEnemies` : script, donneur, arme, crafts, liens, portraits), quartz de départ |
 | `addresses.h` | Toutes les fonctions du jeu que le mod appelle ou intercepte, avec leurs premiers octets (vérifiés au démarrage) |
 | `patch.cpp` / `patch.h` | Modifier le code du jeu : hooks, vérification des octets d'origine |
 | `hook.cpp` | Les hooks : synchro des acteurs (`0x553830`), chargeur de scripts (`0x5009A0`), journal du jeu ; changement de leader, libération d'acteurs |
@@ -36,7 +36,7 @@ Où se trouve chaque partie du mod, pour qui veut le lire ou le modifier. Toutes
 |---|---|
 | `installer.cpp` | Fenêtre, installation, mise à jour, désinstallation |
 | `pack.cpp` | Pack de données `CS2FreeParty.pak` (LZMS) |
-| `portraits.cpp` | `/makepack` : portraits fabriqués à partir de Trails into Reverie |
+| `portraits.cpp` | `/makepack` : portraits fabriqués à partir de Trails into Reverie (personnages de `kEnemies`) |
 
 ## Tests (`tests/tests.cpp`)
 

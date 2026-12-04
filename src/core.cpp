@@ -156,9 +156,9 @@ void EnsureGameData() {
   static DWORD s_next = 0;
   if (!Due(s_next)) return;
   s_next = GetTickCount() + 2000;
-  for (const auto& c : kChars) {
-    if (c.battleStatus && c.dataDonor != 0xFFFF) game::EnsureBattleStatus(c.id, c.dataDonor, c.battleStatus);
-    if (c.dataDonor != 0xFFFF) game::EnsurePartyData(c.id, c.dataDonor);
+  for (const auto& e : kEnemies) {
+    game::EnsureBattleStatus(e.id, e.dataDonor, e.script);
+    game::EnsurePartyData(e.id, e.dataDonor);
   }
   game::EnsureEnemyCrafts();
   // Crafts that a level-up just reached (characters the story never teaches).
@@ -296,7 +296,7 @@ void TickFieldCharacter() {
     }
   }
   // Retried (once a second) until it works: the script may not be ready yet.
-  if (c && c->battleAnimsOnField && actor && actor != s_doneFor && Due(s_nextTry)) {
+  if (c && c->fieldAttackScript && actor && actor != s_doneFor && Due(s_nextTry)) {
     if (anipatch::PrepareFieldAttack(actor, id)) s_doneFor = actor;
     else s_nextTry = GetTickCount() + 1000;
   }
@@ -312,7 +312,7 @@ void TickFieldCharacter() {
       Log("field attack: reach of char %u = %.2f", id, reach);
     }
   }
-  // Altina's and Crow's attack effects (battle effects) have no field collision: the
+  // Attack effects with no field collision (battle effects: Altina, Crow, McBurn, Duvalie): the
   // game picks a target but nothing ever hits it. Stun it ourselves when the blow lands.
   static uint16_t s_lastState = 0;
   static void* s_pendingTarget = nullptr;
@@ -324,7 +324,8 @@ void TickFieldCharacter() {
     if (state == 0x66 && s_lastState != 0x66) {
       auto* field = static_cast<uint8_t*>(game::FieldObject());
       auto* target = field ? *reinterpret_cast<uint8_t**>(field + 0x615C) : nullptr;
-      if (id == 22 || id == 23 || id == 27 || id == 29) {
+      const CharInfo* who = FindChar(id);
+      if (who && who->fieldHitsByMod) {
         s_pendingTarget = target;
         s_pendingObject = true;
         s_pendingBy = id;

@@ -209,8 +209,9 @@ int EnsureEnemyCrafts() {
     return nullptr;
   };
   std::vector<const CraftDef*> todo;
-  for (const auto& c : kEnemyCrafts)
-    if (!find(c.id) && find(c.base)) todo.push_back(&c);
+  for (const auto& e : kEnemies)
+    for (const auto& c : e.crafts)
+      if (c.id && !find(c.id) && find(c.base)) todo.push_back(&c);
   if (todo.empty()) return 0;
 
   auto* grown = static_cast<uint8_t*>(
@@ -253,7 +254,8 @@ int EnsureEnemyWeapons() {
   if (!table || !Readable(table + 0x28, (kMaxItem + 1) * 4)) return -1;
   auto** index = reinterpret_cast<uint8_t**>(table + 0x28);
   int added = 0;
-  for (const auto& w : kEnemyWeapons) {
+  for (const auto& e : kEnemies) {
+    const WeaponDef& w = e.weapon;
     if (w.id > kMaxItem || w.base > kMaxItem || index[w.id]) continue;
     const uint8_t* base = index[w.base];
     if (!base || !Readable(base, kRec)) continue;
@@ -280,7 +282,16 @@ int EnsureModelFixes() {
   uint8_t* recs = *reinterpret_cast<uint8_t**>(table + 0x24);
   if (!n || n > 8192 || !Readable(recs, n * kRec)) return -1;
   int changed = 0;
-  for (const auto& f : kModelFixes) {
+  for (const auto& e : kEnemies) {
+    if (!e.fieldModelFrom) continue;
+    char to[32];  // "C_<SCRIPT>", the battle model
+    wsprintfA(to, "C_%s", e.script);
+    for (char* c = to; *c; ++c) *c = static_cast<char>(toupper(static_cast<unsigned char>(*c)));
+    const struct {
+      uint16_t id;
+      const char* from;
+      const char* to;
+    } f = {e.id, e.fieldModelFrom, to};
     for (uint32_t i = 0; i < n; ++i) {
       uint8_t* r = recs + i * kRec;
       if (*reinterpret_cast<uint16_t*>(r) != f.id) continue;

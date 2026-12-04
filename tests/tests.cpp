@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "../installer/pack.h"
+#include "../installer/portraits.h"
 #include "../src/anifile.h"
 #include "../src/anipatch.h"
 #include "../src/characters.h"
@@ -90,27 +91,43 @@ void Crafts() {
 }
 
 void CharacterData() {
-  std::set<uint16_t> ids, enemyCrafts, weapons;
+  std::set<uint16_t> ids, crafts;
   for (const auto& c : kChars) {
     CHECK(c.id < rules::kMaxCharId);
     CHECK(ids.insert(c.id).second);  // no duplicate
     CHECK(FindChar(c.id) == &c);
-  }
-  for (const auto& d : kEnemyCrafts) {
-    CHECK(enemyCrafts.insert(d.id).second);
-    CHECK(FindChar(d.chr) != nullptr);
-    CHECK(d.base != d.id);
-  }
-  for (const auto& w : kEnemyWeapons) weapons.insert(w.id);
-  for (const auto& c : kChars) {
-    if (c.group != kGroupEnemy) continue;
-    // Everything the game does not have for them is built by the mod.
-    CHECK(c.battleStatus != nullptr);
-    CHECK(c.dataDonor != 0xFFFF && FindChar(c.dataDonor) != nullptr);
-    CHECK(weapons.count(c.weapon) == 1);
-    for (size_t i = 0; i < 8 && c.crafts[i]; ++i) CHECK(enemyCrafts.count(c.crafts[i]) == 1);
+    CHECK(!c.fieldHitsByMod || c.fieldAttackScript);  // the mod's hits come with its field attack
   }
   for (const auto& q : kStarterQuartz) CHECK(FindChar(q.id) != nullptr);
+  // Enemies: everything the game does not have for them is in their sheet, consistent with
+  // their line in kChars.
+  for (const auto& c : kChars) CHECK((c.group == kGroupEnemy) == (FindEnemy(c.id) != nullptr));
+  for (const auto& e : kEnemies) {
+    const CharInfo* c = FindChar(e.id);
+    CHECK(c != nullptr);
+    if (!c) continue;
+    CHECK(c->fieldAttackScript && strcmp(c->fieldAttackScript, e.script) == 0);
+    CHECK(FindChar(e.dataDonor) != nullptr && FindEnemy(e.dataDonor) == nullptr);
+    CHECK(e.weapon.id == c->weapon && e.weapon.chr == e.id && e.weapon.base != e.weapon.id);
+    std::vector<uint16_t> defined;
+    for (const auto& d : e.crafts) {
+      if (!d.id) break;
+      CHECK(crafts.insert(d.id).second);
+      CHECK(d.chr == e.id && d.base != d.id && d.ani && d.name && d.desc);
+      defined.push_back(d.id);
+    }
+    std::vector<uint16_t> listed;
+    for (size_t i = 0; i < 8 && c->crafts[i]; ++i) listed.push_back(c->crafts[i]);
+    CHECK(listed == defined);  // the crafts given are exactly the crafts built
+    CHECK(e.linkChase && e.linkRushDamage && e.linkRoom[0]);
+    CHECK(e.reverie && e.faceZoom > 0.5 && e.faceZoom < 2.0);
+  }
+  CHECK(FindEnemy(27) && FindEnemy(29) && !FindEnemy(23));
+  // Portrait files the installer unpacks and removes: the same names as before the sheets.
+  const std::vector<std::wstring> portraits = {
+      L"I_CHR_027", L"I_CHR_BU_027", L"I_CHR_F_027", L"I_BTLFN071", L"I_BTLNN071", L"I_BTLCBN071", L"I_BTLCEN071",
+      L"I_CHR_029", L"I_CHR_BU_029", L"I_CHR_F_029", L"I_BTLFN073", L"I_BTLNN073", L"I_BTLCBN073", L"I_BTLCEN073"};
+  CHECK(portraits::Names() == portraits);
 }
 
 std::wstring TempPath(const wchar_t* name) {

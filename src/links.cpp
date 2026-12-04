@@ -7,6 +7,7 @@
 #include <string>
 
 #include "anifile.h"
+#include "characters.h"
 #include "log.h"
 
 // Link animations of McBurn and Duvalie (docs/ENEMY-CHARACTERS.md, section 2.6).
@@ -22,26 +23,12 @@ namespace {
 // character's own code (its attack, and the damage function of an attack), whose jumps are
 // valid in its script. The names go in the place of unused test functions (name strings
 // rewritten, name table entries moved; 16-bit offsets: names must stay inside the script).
-struct LinkTarget {
-  const char* script;
-  const char* chase;       // own function used as AniBtlLinkChase
-  const char* rushDamage;  // own function used as AniBtlLinkRushDamage
-  const char* tests[14];
-};
-const LinkTarget kLinkTargets[] = {
-    {"npc071", "AniBtlAttack", "AniBtlAttack_Damage",
-     {"AniWait_Test1", "AniWait_Test2", "AniWait_Test3", "AniBtlWait_Test1", "AniBtlWait_Test2", "AniBtlWait_Test3",
-      "_AniWait_Test1", "_AniWait_Test2", "_AniWait_Test3", "_AniBtlWait_Test1", "_AniBtlWait_Test2",
-      "_AniBtlWait_Test3", "Aniippann_Test", "_Aniippann_Test"}},
-    {"npc073", "AniBtlAttack", "AniBtlCraft03_Damage",
-     {"AniWait_Test1", "AniBtlWait_Test1", "AniBtlSCraft00_MotisionTest", "AniBtlSCraft00_MotisionTest2",
-      "_AniWait_Test1", "_AniBtlWait_Test1", "_AniBtlSCraft00_MotisionTest", "_AniBtlSCraft00_MotisionTest2"}},
-};
+// Per character (kEnemies in characters.h): linkChase, linkRushDamage and linkRoom.
 const char* const kLinkFunctions[] = {"AniBtlLinkAttackVoice", "AniBtlLinkLastAttack", "AniBtlLinkRushDamage",
                                       "AniBtlLinkRushStart",   "AniBtlLinkChase",      "AniBtlLinkBurst",
                                       "AniBtlLinkRush"};  // longest first (packing)
 
-bool PatchLinks(const Script& live, const LinkTarget& t) {
+bool PatchLinks(const Script& live, const EnemyDef& t) {
   Bytes crowDisk, ownDisk;
   Script crow, own;
   char path[64];
@@ -56,8 +43,8 @@ bool PatchLinks(const Script& live, const LinkTarget& t) {
   if (v == std::string::npos || v + 8 > ownAttack.size()) return false;
   const Bytes voice(ownAttack.begin() + v + 4, ownAttack.begin() + v + 8);
   auto aliasOf = [&](const char* fn) -> const char* {
-    if (strcmp(fn, "AniBtlLinkChase") == 0) return t.chase;
-    if (strcmp(fn, "AniBtlLinkRushDamage") == 0) return t.rushDamage;
+    if (strcmp(fn, "AniBtlLinkChase") == 0) return t.linkChase;
+    if (strcmp(fn, "AniBtlLinkRushDamage") == 0) return t.linkRushDamage;
     return nullptr;
   };
   for (const char* fn : kLinkFunctions)
@@ -81,7 +68,7 @@ bool PatchLinks(const Script& live, const LinkTarget& t) {
     uint16_t off, len;
   };
   std::vector<Slot> slots;
-  for (const char* name : t.tests) {
+  for (const char* name : t.linkRoom) {
     if (!name) break;
     const int i = FindFunction(live, name);
     if (i < 0) return false;
@@ -147,7 +134,7 @@ bool PatchLinks(const Script& live, const LinkTarget& t) {
 bool RewriteLinks(uint8_t* base) {
   Script live;
   if (!base || !ParseHeader(base, &live)) return false;
-  for (const auto& t : kLinkTargets)
+  for (const auto& t : kEnemies)
     if (strcmp(reinterpret_cast<const char*>(base + 0x20), t.script) == 0)
       return FindFunction(live, "AniBtlLinkChase") >= 0 || PatchLinks(live, t);
   return false;
@@ -155,7 +142,7 @@ bool RewriteLinks(uint8_t* base) {
 
 void OnScriptLoaded(void* actor, const char* name) {
   if (!actor || !name) return;
-  for (const auto& t : kLinkTargets) {
+  for (const auto& t : kEnemies) {
     if (strcmp(name, t.script) != 0) continue;
     const auto* base = static_cast<const uint8_t*>(HolderScript(actor));
     Script live;
